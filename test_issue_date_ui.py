@@ -17,7 +17,7 @@ def test_issue_date_page(tmp_path):
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         for day, present in cases.items():
-            page.goto(generate(tmp_path / day, day).as_uri())
+            page.goto(generate(tmp_path / day, day, template='classic').as_uri())
             assert page.locator('#date').inner_text() == day
             assert page.locator('#mode').input_value() == 'short'
             cards = page.locator('#tasks button')

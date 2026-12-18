@@ -60,11 +60,28 @@ def _area(meta: dict) -> str:
     return str(meta.get("area") or "province_guangxi_solar")
 
 
+def group_rules(meta: dict, groups: list[str]) -> dict:
+    """{组: [目标规则]}：runner 记下的每组实际用的 general_* 规则，分析侧据此给每组算自己的气象线。"""
+    defs = meta.get("groups") if isinstance(meta.get("groups"), dict) else {}
+    return {g: [r for r in (defs.get(g) or {}).get("rules") or [] if isinstance(r, dict)] for g in groups}
+
+
+def rule_fields_all(rules: dict, side: str | None = None) -> set[str]:
+    """各组目标规则用到的源字段（side="future" 只要 *_predict 规则的）。"""
+    out = set()
+    for rs in rules.values():
+        for r in rs:
+            if side is None or str(r.get("agg_output_col", "")).endswith("_predict") == (side == "future"):
+                out.update(f["field"] for f in (r.get("input_cols") or {}).get("fields", []) if isinstance(f, dict) and "field" in f)
+    return out
+
+
 # ------------------------------------------------------------------ 短期
 @dataclass
 class ShortBacktest:
     inp: pd.DataFrame | None
     preds: dict = field(default_factory=dict)        # {组: {站: {模型: Series}}}
+    rules: dict = field(default_factory=dict)        # {组: [目标规则]}
 
     def for_station(self, st) -> Backtest:
         rows = station_rows(self.inp, st) if self.inp is not None else None
@@ -72,7 +89,7 @@ class ShortBacktest:
         def fetch(col, side):
             return col_series(rows, col.name, side) if rows is not None else EMPTY
 
-        return Backtest(fetch, {g: p[str(st)] for g, p in self.preds.items() if p.get(str(st))})
+        return Backtest(fetch, {g: p[str(st)] for g, p in self.preds.items() if p.get(str(st))}, self.rules)
 
 
 def load_short_backtest(root: str, D, pred_models=None) -> ShortBacktest | None:
@@ -92,7 +109,7 @@ def load_short_backtest(root: str, D, pred_models=None) -> ShortBacktest | None:
         print("  [warn] [backtest] 没有可用的回测 input / 预测 -> 不画回测线")
         return None
     print(f"[backtest] short {pd.Timestamp(D):%Y-%m-%d}: input {'ok' if inp is not None else '缺'}, 组 {list(preds)}")
-    return ShortBacktest(inp, preds)
+    return ShortBacktest(inp, preds, group_rules(meta, groups))
 
 
 # ------------------------------------------------------------------ 超短期
@@ -104,6 +121,7 @@ class UltraBacktest:
     D: pd.Timestamp | None = None
     start: str = "02:15"
     end: str = "19:45"
+    rules: dict = field(default_factory=dict)        # {组: [目标规则]}
 
     def for_station(self, st) -> Backtest:
         rows = station_rows(self.hist, st) if self.hist is not None else None
@@ -120,7 +138,7 @@ class UltraBacktest:
                      for m, mat in mats.items()}
             if lines:
                 models[g] = lines
-        return Backtest(fetch, models)
+        return Backtest(fetch, models, self.rules)
 
 
 def load_ultra_backtest(root: str, D, stations, start: str = "02:15", end: str = "19:45",
@@ -129,16 +147,21 @@ def load_ultra_backtest(root: str, D, stations, start: str = "02:15", end: str =
     if meta is None:
         return None
     area = _area(meta)
+    groups = ok_groups(meta)
+    rules = group_rules(meta, groups)
     in_dir = table_dir(root, "ds_trajectory_input", area, "ultra_short", D)
     inputs, hist = [], None
     if os.path.isdir(in_dir):
-        inputs = load_ultra_inputs(in_dir, D, start, end, columns=future_columns, keep=keep)
-        cols = None if hist_columns is None else sorted(set(hist_columns) | {BT_POWER_COL})
+        fut = rule_fields_all(rules, "future")               # 各组 general_*_predict 的源字段也要留下（lead-1）
+        inputs = load_ultra_inputs(in_dir, D, start, end,
+                                   columns=None if future_columns is None else sorted(set(future_columns) | fut),
+                                   keep=None if keep is None else list(dict.fromkeys([*keep, *sorted(fut)])))
+        cols = None if hist_columns is None else sorted(set(hist_columns) | {BT_POWER_COL} | rule_fields_all(rules, "hist"))
         hist = load_ultra_history(in_dir, D, stations, start, end, columns=cols)
     else:
         print(f"  [warn] [backtest] 回测 input 目录 {in_dir} 不存在 -> 只画回测预测")
     mats = {}
-    for g in ok_groups(meta):
+    for g in groups:
         m = load_ultra_predictions([table_dir(root, f"ds_trajectory_pred_ultra_short_{k}", area, "ultra_short", D, g)
                                     for k in ("station", "prov")], D, start, end, pred_models)
         if m:
@@ -148,4 +171,4 @@ def load_ultra_backtest(root: str, D, stations, start: str = "02:15", end: str =
         return None
     print(f"[backtest] ultra {pd.Timestamp(D):%Y-%m-%d}: input 起报 {len(inputs)} 份, 组 {list(mats)}")
     return UltraBacktest(hist if hist is not None and not hist.empty else None, inputs, mats,
-                         pd.Timestamp(D).normalize(), start, end)
+                         pd.Timestamp(D).normalize(), start, end, rules)

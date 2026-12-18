@@ -32,8 +32,13 @@ GHI  = general_GHI, GDFS_JTHFGNED_MID_JTNWQISX_GHI, EC_JTKRD7RO_GHI, GHI_SOLARGI
 TEMP = general_TEMP, GDFS_JTHFGNED_MID_JTNWQISX_TEMP, EC_JTKRD7RO_TEMP, TEMP_SOLARGIS
 # 风速 = WS_SOLARGIS
 '
+# 分析侧用线上 v5_1g 规则时（下面 WEATHER_RULES_* 指向它），各气象源是这些字段，回测各组的综合线也要靠它们重算：
+# GHI  = general_GHI, solar_southern_GHI, solar_southern_v1_2_GHI, solar_southern_v2_GHI, solargis_nuoya_GHI, ec_nuoya_GHI_p1, gdfs_nuoya_GHI_p1
+# TEMP = general_TEMP, solar_southern_TEMP, solar_southern_v2_TEMP, solargis_nuoya_TEMP, ec_nuoya_TEMP_p1, gdfs_nuoya_TEMP_p1
 
-# 分析侧聚合规则 / 引擎（画 general_* 用）。空 = pvcore 自带的 v2_1；想和线上推理一致可指向 nuoya 的文件，例如：
+# 分析侧聚合规则 / 引擎（画 general_* 用）。空 = pvcore 自带的 v2_1；想和线上推理一致可指向 nuoya 的文件。
+# 开回测（CF_ENABLE=1）时建议指向线上规则：回测每组的综合线按该组规则对源字段（如 solar_southern_GHI）重新聚合，
+# v2_1 不生成这些字段时只能用其余字段聚合（日志里有 [warn]）。例如：
 #   WEATHER_RULES_SHORT='/home/nfdw/nuoya/weather_aggregation_rules_short_v5_1g.py'
 export WEATHER_RULES_SHORT=''
 export WEATHER_RULES_ULTRA=''

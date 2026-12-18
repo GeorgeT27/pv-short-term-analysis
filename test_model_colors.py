@@ -24,7 +24,7 @@ def test_many_models_have_distinct_stable_chart_colors(tmp_path):
         row,ss=station_record('short',D,1,sid,panels,inp,'M00',args)
         rows.append(row);series[sid]=ss
     write_snapshot(tmp_path/'short/20261108/D+1/report.json','short',D,1,rows,series,args)
-    html=build_report(tmp_path,'2026-11-08')
+    html=build_report(tmp_path,'2026-11-08',template='classic')
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=executable,headless=True)
         page=browser.new_page(offline=True)

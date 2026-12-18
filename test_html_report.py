@@ -44,7 +44,7 @@ def test_html_embeds_library_and_escapes_json(tmp_path):
     d = json.loads(p.read_text())
     d["errors"] = ['站</script><script>window.bad=1</script>&\u2028']
     p.write_text(json.dumps(d))
-    result = build_report(tmp_path, "2026-11-08", today="2026-11-11")
+    result = build_report(tmp_path, "2026-11-08", today="2026-11-11", template="classic")
     assert result.name == "广西光伏预测_起报20261108.html"
     text = result.read_text()
     parser = Assets(); parser.feed(text)
@@ -143,7 +143,7 @@ def test_corrupt_library_fails_instead_of_emitting_broken_page(tmp_path, monkeyp
     (assets / "echarts-5.5.0.min.js").write_text("truncated")
     monkeypatch.setattr(html_report, "ASSETS", assets)
     with pytest.raises(ValueError, match="SHA256"):
-        html_report.build_report(tmp_path, "2026-11-08", today="2026-11-11")
+        html_report.build_report(tmp_path, "2026-11-08", today="2026-11-11", template="classic")
 
 
 def test_corrupt_snapshot_does_not_block_valid_reports(tmp_path):

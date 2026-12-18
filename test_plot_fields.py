@@ -130,7 +130,7 @@ def test_page_draws_every_row_and_line_with_unique_colors(outputs):
         pytest.skip("Set PV_BROWSER_EXECUTABLE for browser checks")
     from playwright.sync_api import sync_playwright
     from pvcore.html_report import build_report
-    page_file = build_report(outputs[0], "2026-11-13", today="2026-11-20")
+    page_file = build_report(outputs[0], "2026-11-13", today="2026-11-20", template="classic")
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, headless=True)
         page, errors = browser.new_page(offline=True), []
@@ -196,7 +196,7 @@ def test_page_survives_odd_row_names(tmp_path, outputs):
     target = tmp_path / "short/20261113/D+1/report.json"
     target.parent.mkdir(parents=True)
     target.write_text(json.dumps(data))
-    page_file = build_report(tmp_path, "2026-11-13", today="2026-11-20")
+    page_file = build_report(tmp_path, "2026-11-13", today="2026-11-20", template="classic")
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, headless=True)
         page, errors = browser.new_page(offline=True), []

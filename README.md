@@ -122,9 +122,16 @@ python3 station_analysis_ultra_short.py --input-dir <ultra input 目录> --predi
 线上预测是起报当天的数据推出来的（`online`）。过几天上游数据可能补齐或修正；回测重推用今天能拿到的数据重建 input，
 按指定的气象源组重新聚合 `general_GHI` / `general_TEMP`，再调用线上 `multi_infer.py` 推理（`backtest`）。结果画进同一张图：
 
-- GHI / TEMP / 历史功率：原线标 `(online)`，旁边同色虚线 `(backtest)`（历史功率用 `observe_power_repaired`）。
-- 预测：每组每个模型一条 `<模型> (backtest @<组>)`。PNG 只画打分模型和集成列 `observe_power_predict_update`；
-  网页里全部都有，单站页的「回测」开关按组、按模型勾选（缺省只开打分模型和集成列），「输入线」一键开关回测的气象 / 历史功率线。
+三类线：**online**（线上当时的输入与预测，实线）、**backtest baseline**（规则不变、只是数据换成今天的，二者之差 = 数据修正的影响）、
+**backtest <组>**（换了气象源组；它与 baseline 之差 = 换气象源的影响）。回测线都是虚线，每组一种颜色，各图同组同色。
+
+- GHI / TEMP 的综合线（`general_*`）：online 一条，**每组一条**。每组的综合线按该组实际用的规则（runner 写进 meta.json）
+  对回测 input 的源字段重新聚合，与模型吃进去的一致——前提是分析侧规则能生成这些源字段，开回测时请把
+  `WEATHER_RULES_SHORT` / `WEATHER_RULES_ULTRA` 指向线上 v5_1g（否则只用能找到的字段聚合，日志有 [warn]）。
+- 单个气象源（协变量，`PLOT_FIELDS` 里选，见 `start_daily.sh` 里 v5_1g 字段的示例）：online 一条，回测一条同色虚线（网页缺省关掉，PNG 不画）。
+- 历史功率：`observe_power_repaired` 加一条回测线。
+- 预测：每组每个模型一条 `<模型> (backtest <组>)`。PNG 只画打分模型和集成列 `observe_power_predict_update`；
+  网页单站页顶上「回测对比」一栏按组、按模型开关（缺省只开打分模型和集成列，换站、换类型时保留），每张图的图例也能单独点掉某条线。
 - **只画不打分**：CSV、准确率、排名都只看线上预测，与没开回测时完全一样。
 
 日常在 `start_daily.sh` 里设 `CF_ENABLE='1'` 和 `CF_SOURCES`。每天先重推再分析：短期新报告、短期历史更新各一次（10:00），
@@ -187,6 +194,9 @@ python3 generate_report.py --out-dir daily_out --date 2026-11-13
 ```
 
 得到 `daily_out/广西光伏预测_起报20261113.html`，单文件，离线可看。部署时请完整复制 `pvcore/assets/`。
+
+缺省用新版模板 `pvcore/assets/report_v2.html`（黄色日程条，自绘图，不需要 ECharts；GHI / TEMP 之外 `PLOT_FIELDS` 加的图也会画）。
+旧版仍可用：`--template classic`。演示页：`python demo/generate_backtest_demo.py` -> `demo/backtest_demo.html`（模拟数据，含回测对比）。
 
 - **只读各文件夹里的 `report.json`**（曲线与评分，分析时和 PNG 一起写出）：不重跑分析、不重新画图，也不用 PNG，加 `--no-plots` 生成的结果一样能看。
 - **一个网页只有一个起报日**：短期 D+1、中期 D+4、超短期，文件夹里没有的显示“缺失”，每份标出生成时间。三份都没有则报错退出，不写文件。

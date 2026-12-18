@@ -7,7 +7,7 @@ import argparse
 import sys
 from datetime import date
 
-from pvcore.html_report import build_report
+from pvcore.html_report import DEFAULT_TEMPLATE, TEMPLATES, build_report
 
 
 def _day(text):
@@ -25,9 +25,11 @@ def main():
     ap.add_argument("--out-dir", default="daily_out", help="含 short/ 与 ultra/ 的目录")
     ap.add_argument("--area", default="province_guangxi_solar")
     ap.add_argument("--today", type=_day, default=None, help="按哪天判断目标日是否过完，缺省北京时间当天")
+    ap.add_argument("--template", choices=sorted(TEMPLATES), default=DEFAULT_TEMPLATE,
+                    help="网页模板：v2 新版（缺省）/ classic 旧版")
     args = ap.parse_args()
     try:
-        path = build_report(args.out_dir, args.date, args.area, args.today)
+        path = build_report(args.out_dir, args.date, args.area, args.today, template=args.template)
     except (OSError, ValueError) as e:
         print(f"[html] {type(e).__name__}: {e}", file=sys.stderr)
         return 1

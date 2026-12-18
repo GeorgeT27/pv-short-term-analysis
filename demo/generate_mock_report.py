@@ -35,7 +35,7 @@ def panel(row, side, lines):
     return PanelData(Panel(row, side, ()), lines)
 
 
-def generate(root, issue_date='2026-11-07'):
+def generate(root, issue_date='2026-11-07', template='v2'):
     for days in range(13, 1, -1):
         D = T - pd.Timedelta(days=days)
         for mode, offset in [('short', 1), ('short', 4), ('ultra', 1)]:
@@ -93,7 +93,7 @@ def generate(root, issue_date='2026-11-07'):
             if mode=='short': target /= f'D+{offset}'
             coverage = issue_coverage(D,[r['st'] for r in records],matrices,'02:15','19:45') if mode=='ultra' else None
             write_snapshot(target/'report.json',mode,D,offset,records,series,ARGS,coverage=coverage)
-    return build_report(root,issue_date,today='2026-11-13',area='MOCK 模拟数据 · 非真实业务结果',notes=[
+    return build_report(root,issue_date,today='2026-11-13',area='MOCK 模拟数据 · 非真实业务结果',template=template,notes=[
         '演示网页：全部曲线、容量、坐标和评分均为模拟数据，仅供查看页面效果。',
         '缺失场景：1002 曲线缺点；1004 无功率真值；1005 缺容量及 GHI 预测；1006 缺打分模型。'])
 

@@ -39,6 +39,7 @@ def test_input_lines_get_a_same_color_dashed_backtest_twin():
         ("solargis_nuoya_GHI_predict", ONLINE, "-"), ("solargis_nuoya_GHI_predict", BACKTEST, "--")]
     assert ghi.lines[0].color == ghi.lines[1].color and ghi.lines[1].series.iloc[0] == 10.0
     assert ghi.lines[1].display == "general_GHI_predict (backtest)" and ghi.lines[0].display == "general_GHI_predict (online)"
+    assert not png_visible(ghi.lines[3]) and ghi.lines[3].aux       # 协变量的回测线：网页可开，PNG 不画
     hist_power = find(pdat, "Power", "hist")
     assert [l.label for l in hist_power.lines if l.variant == BACKTEST] == ["observe_power_repaired"]
     fut = find(pdat, "Power", "future")
@@ -47,10 +48,42 @@ def test_input_lines_get_a_same_color_dashed_backtest_twin():
         ("baseline", "M", "metric_model"), ("baseline", ENSEMBLE_COL, "model"), ("baseline", "M2", "model"),
         ("solargis_nuoya@future", "M", "metric_model")]
     assert bt_lines[0].color != bt_lines[3].color                  # 每组一种颜色
-    assert bt_lines[0].display == "M (backtest @baseline)"
+    assert bt_lines[0].display == "M (backtest baseline)"
     truth = next(l for l in fut.lines if l.role == "truth")
     assert truth.variant is None                                   # 真值只有一条，不分 online / backtest
     assert [l.label for l in fut.lines if l.variant == BACKTEST and png_visible(l)] == ["M", ENSEMBLE_COL, "M"]
+
+
+def _rule(out, fields, method="mean"):
+    return {"agg_output_col": out, "agg_method": method, "min_valid": 1,
+            "input_cols": {"fields": [{"field": f} for f in fields]}}
+
+
+def test_each_group_gets_its_own_general_line_from_its_rules():
+    """online / backtest baseline / backtest <组>：每组按自己的规则把回测 input 的源字段重新聚合。"""
+    src = {"a_GHI_predict": 100., "b_GHI_predict": 300., "c_GHI_predict": 900.}
+
+    def bt(col, side):
+        if col.name.startswith("zz"):
+            return S.iloc[:0]                                      # input 里没有的字段
+        return S * 0 + src[col.name] if col.name in src else S * 0 + 7.
+    rules = {"baseline": [_rule("general_GHI_predict", ["a_GHI_predict", "b_GHI_predict"])],
+             "c@future": [_rule("general_GHI_predict", ["c_GHI_predict"])],
+             "a+c@future": [_rule("general_GHI_predict", ["a_GHI_predict", "c_GHI_predict", "zz_GHI_predict"], "median")]}
+    pdat = build_panels(make_panels("GHI = general_GHI, a_GHI"), fetch, {"M": S}, "M",
+                        Backtest(bt, {"c@future": {"M": B}, "baseline": {"M": B}}, rules))
+    ghi = find(pdat, "GHI", "future")
+    got = [(l.display, l.series.iloc[0] if not l.series.empty else None) for l in ghi.lines]
+    assert got == [("general_GHI_predict (online)", 1.0), ("general_GHI_predict (backtest baseline)", 200.0),
+                   ("general_GHI_predict (backtest c@future)", 900.0), ("general_GHI_predict (backtest a+c@future)", 500.0),
+                   ("a_GHI_predict (online)", 1.0), ("a_GHI_predict (backtest)", 100.0)]
+    colors = [l.color for l in ghi.lines[1:4]]
+    assert len(set(colors)) == 3
+    fut = find(pdat, "Power", "future")                            # 模型线与气象线同组同色，baseline 在前
+    bt_models = [l for l in fut.lines if l.variant == BACKTEST]
+    assert [l.group for l in bt_models] == ["baseline", "c@future"] and [l.color for l in bt_models] == colors[:2]
+    hist = find(pdat, "GHI", "hist")                               # 没有 hist 规则的列：一条回测线
+    assert [l.display for l in hist.lines if l.variant == BACKTEST] == ["general_GHI (backtest)", "a_GHI (backtest)"]
 
 
 def test_backtest_lines_never_reach_scoring():

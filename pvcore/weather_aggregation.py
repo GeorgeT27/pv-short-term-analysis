@@ -53,6 +53,26 @@ def output_fields() -> list[str]:
     return list(dict.fromkeys(rule["agg_output_col"].removesuffix("_predict") for rule in rules.RULES))
 
 
+def rule_fields(rule: dict) -> list[str]:
+    return [f["field"] for f in (rule.get("input_cols") or {}).get("fields", []) if isinstance(f, dict) and "field" in f]
+
+
+def combine(series: dict, rule: dict) -> pd.Series:
+    """用当前引擎把一条规则作用在已取出的逐时刻序列上（回测各气象源组的 general_* 线）。
+    series = {字段: Series}；缺的字段由规则的 missing / min_valid 处理。失败只告警，返回空。"""
+    have = {k: v for k, v in series.items() if v is not None and not v.empty}
+    if not have:
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    df = pd.concat(have, axis=1).sort_index()
+    df = df[~df.index.duplicated()]
+    try:
+        out = engine.aggregate_features(df, [rule])[rule["agg_output_col"]]
+    except Exception as e:                                   # noqa: BLE001
+        print(f"  [warn] backtest {rule.get('agg_output_col')}: {type(e).__name__}: {e}")
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    return pd.to_numeric(out, errors="coerce").astype(float).dropna()
+
+
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:
     """跑全部聚合规则；失败时按行、按规则隔离，保留其他站点与字段的结果。"""
     try:

@@ -88,7 +88,7 @@ def daily_outputs(tmp_path_factory):
     # Keep reproducible browser stress variants apart from the report outputs.
     from pvcore.html_report import build_report
     for day in ['2026-11-13','2026-11-16','2026-11-17']:
-        build_report(OUT,day,today='2026-11-18')
+        build_report(OUT,day,today='2026-11-18',template='classic')
     source = json.loads((OUT/'short/20261116/D+1/report.json').read_text())
     for scenario in ['empty','broken_station','missing_panels','missing_model']:
         d = json.loads(json.dumps(source))
@@ -103,7 +103,7 @@ def daily_outputs(tmp_path_factory):
         folder = BASE/scenario
         p = folder/'short/20261116/D+1/report.json'; p.parent.mkdir(parents=True,exist_ok=True)
         p.write_text(json.dumps(d))
-        build_report(folder,'2026-11-16',today='2026-11-18')
+        build_report(folder,'2026-11-16',today='2026-11-18',template='classic')
     return BASE
 
 

@@ -179,8 +179,15 @@ def _json_safe(value):
     return value
 
 
-def build_report(out_dir, issue_date, area="province_guangxi_solar", today=None, notes=()):
-    """把 issue_date 这一个起报日打包成单文件网页。today 缺省北京时间当天。"""
+TEMPLATES = {"v2": "report_v2.html",              # 新版（黄色日程条，自绘 SVG，不需要 ECharts）
+             "classic": "report.html"}             # 旧版（ECharts）
+DEFAULT_TEMPLATE = "v2"
+
+
+def build_report(out_dir, issue_date, area="province_guangxi_solar", today=None, notes=(), template=DEFAULT_TEMPLATE):
+    """把 issue_date 这一个起报日打包成单文件网页。today 缺省北京时间当天；template 见 TEMPLATES。"""
+    if template not in TEMPLATES:
+        raise ValueError(f"网页模板只有 {list(TEMPLATES)}，收到 {template!r}")
     today = today or datetime.now(timezone(timedelta(hours=8))).date().isoformat()
     day, warnings = date.fromisoformat(issue_date), []
     reports = collect_reports(out_dir, issue_date, today, warnings)
@@ -199,15 +206,18 @@ def build_report(out_dir, issue_date, area="province_guangxi_solar", today=None,
         score.pop("loss", None)                    # 逐点损失只供上面的统计用，不进网页
         score.pop("leadLoss", None)
     history = [_history(r) for n in sorted(nearby) if n <= 0 for r in nearby[n]]
-    raw = (ASSETS / "echarts-5.5.0.min.js").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != ECHARTS_SHA256:
-        raise ValueError("ECharts 5.5.0 SHA256 mismatch; restore the bundled asset")
-    js = raw.decode("utf-8")
-    if re.search(r"</script", js, re.I):
-        raise ValueError("ECharts asset contains an unsafe script closing tag")
-    model = (ASSETS / "report-model.js").read_text(encoding="utf-8")
-    if re.search(r"</script", model, re.I):
-        raise ValueError("Report model contains an unsafe script closing tag")
+    classic = template == "classic"
+    js = model = ""
+    if classic:
+        raw = (ASSETS / "echarts-5.5.0.min.js").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != ECHARTS_SHA256:
+            raise ValueError("ECharts 5.5.0 SHA256 mismatch; restore the bundled asset")
+        js = raw.decode("utf-8")
+        if re.search(r"</script", js, re.I):
+            raise ValueError("ECharts asset contains an unsafe script closing tag")
+        model = (ASSETS / "report-model.js").read_text(encoding="utf-8")
+        if re.search(r"</script", model, re.I):
+            raise ValueError("Report model contains an unsafe script closing tag")
     payload = {"schema": 1, "date": issue_date, "today": today, "area": area, "reports": reports, "history": history,
                "analytics": {k: v for k, v in analytics.items() if k.split("|")[1] == str(_ms(day))},
                "notes": list(notes) + warnings}
@@ -215,10 +225,11 @@ def build_report(out_dir, issue_date, area="province_guangxi_solar", today=None,
     for src, replacement in (("<", r"\u003c"), (">", r"\u003e"), ("&", r"\u0026"),
                              (" ", r"\u2028"), (" ", r"\u2029")):
         data = data.replace(src, replacement)
-    template = (ASSETS / "report.html").read_text(encoding="utf-8")
-    replacements = {"<!-- ECHARTS_INLINE -->": f'<script id="echarts-5.5.0">\n{js}\n</script>',
-                    "<!-- REPORT_DATA -->": f'<script id="pv-data" type="application/json">{data}</script>',
-                    "<!-- REPORT_MODEL -->": f'<script id="pv-model">\n{model}\n</script>'}
+    replacements = {"<!-- REPORT_DATA -->": f'<script id="pv-data" type="application/json">{data}</script>'}
+    if classic:
+        replacements.update({"<!-- ECHARTS_INLINE -->": f'<script id="echarts-5.5.0">\n{js}\n</script>',
+                             "<!-- REPORT_MODEL -->": f'<script id="pv-model">\n{model}\n</script>'})
+    template = (ASSETS / TEMPLATES[template]).read_text(encoding="utf-8")
     for marker in replacements:
         if template.count(marker) != 1:
             raise ValueError(f"Template marker missing or duplicated: {marker}")
