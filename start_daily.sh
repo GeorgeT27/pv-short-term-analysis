@@ -45,7 +45,7 @@ export WEATHER_RULES_ULTRA=''
 export WEATHER_ENGINE=''
 
 # ---- 回测重推（backtest）：用今天的数据 + 指定气象源组重推，结果以虚线画进同一张图（原线标 online），只画不打分。
-# 回测任何一步失败只在汇总里记 WARN，不影响日报和退出码。所有写出都在 CF_OUT，线上 data/train、result 目录不会被写。
+# 回测任何一步失败只在汇总里记 WARN，不影响日报和退出码。所有写出都在 CF_OUT（放在线上目录里会被拒绝），推理的输出路径全部改到这里。
 export CF_ENABLE='0'                          # 1 = 开
 export CF_PY=''                               # 能跑 multi_infer.py 的 python（需要 torch 等），空 = 同 PY
 # 气象源组：';' 分组（每组重推一次），',' 组内多源（按规则原方法聚合），'@hist|future|both' 替换范围。
@@ -64,6 +64,7 @@ export CF_ULTRA_TIMES='02:15..19:45'          # 超短期重推哪些起报（�
 export CF_OUT=''                              # 空 = $OUT/backtest
 export CF_LOG_DIR=''                          # 空 = $CF_OUT/logs
 export CF_EXTRA_ARGS=''                       # 原样追加给 backtest_infer.py，如 --force
+export CF_TIMEOUT='14400'                     # 每次回测最多跑几秒，超时只记 WARN；0 = 不限
 
 # 可以改为虚拟环境 Python 的绝对路径。
 export PY='python3'

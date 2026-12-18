@@ -95,7 +95,7 @@ def _safe(fetch, col, side) -> pd.Series:
     return s if s is not None else EMPTY
 
 
-_WARNED: set = set()
+_WARNED: set = set()                                     # 每个进程（一次分析）同一问题只提示一次
 
 
 def _warn_once(key, msg):
@@ -115,6 +115,8 @@ def _bt_inputs(backtest: Backtest, item: Col, side: str) -> list[Line]:
         rule = backtest.rule(g, item.name)
         if rule is None:
             if g != BASELINE:
+                _warn_once((g, item.name, "no-rule"),
+                           f"  [warn] backtest 组 {g} 没有 {item.name} 的规则记录 -> 这组不画 {label}")
                 continue
             s = _safe(backtest.fetch, item, side)            # 没记录规则的 baseline：就是回测 input 本身
         else:
@@ -165,6 +167,18 @@ def build_panels(panels, fetch, models: dict, metric: str | None, backtest: Back
     return out
 
 
+def build_panels_or_skip_backtest(panels, fetch, models: dict, metric: str | None, backtest: Backtest | None,
+                                  warn_prefix: str) -> list[PanelData]:
+    """build_panels；回测数据有问题导致出错时打 [warn] 并去掉回测线重建，回测问题不算该站失败。"""
+    if backtest is None:
+        return build_panels(panels, fetch, models, metric)
+    try:
+        return build_panels(panels, fetch, models, metric, backtest)
+    except Exception as e:                                   # noqa: BLE001 —— 回测只画不打分，出错只少画
+        print(f"{warn_prefix}: backtest lines skipped ({type(e).__name__}: {e})")
+        return build_panels(panels, fetch, models, metric)
+
+
 def online_lines(lines) -> list[Line]:
     return [l for l in lines if l.variant != BACKTEST]
 
@@ -174,7 +188,8 @@ def _nonempty(s: pd.Series) -> bool:
 
 
 def has_data(panels) -> bool:
-    return any(_nonempty(line.series) for panel in panels for line in panel.lines)
+    """有线上数据才算有数据：只有回测线的站照样按“无数据”跳过。"""
+    return any(_nonempty(line.series) for panel in panels for line in online_lines(panel.lines))
 
 
 def find(panel_data, row: str, side: str) -> PanelData | None:

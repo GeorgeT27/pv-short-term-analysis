@@ -5,7 +5,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from make_mocks import AREA, build_mocks
+# make_mocks（mock 目录树生成器）不在仓库里：没有它时整个文件跳过，而不是收集报错。
+make_mocks = pytest.importorskip("make_mocks")
+AREA, build_mocks = make_mocks.AREA, make_mocks.build_mocks
 from pvcore.history_raw import latest_date_folder
 from pvcore.input_table import col_series, load_input, station_rows
 

@@ -43,6 +43,7 @@ CF_RULES_ULTRA=${CF_RULES_ULTRA:-}
 CF_ENGINE=${CF_ENGINE:-}                      # 重推用的聚合引擎；空 = multi_infer 自己的
 CF_ULTRA_TIMES=${CF_ULTRA_TIMES:-02:15..19:45}  # 超短期重推哪些起报（步长 15min），如 00:00..23:45
 CF_EXTRA_ARGS=${CF_EXTRA_ARGS:-}              # 原样追加给 backtest_infer.py，如 --force
+CF_TIMEOUT=${CF_TIMEOUT:-14400}               # 每次回测最多跑几秒，超时记 WARN 继续日报（下次自动接着跑没跑完的）；0 = 不限
 # ------------------------------------------------------------------
 
 [ -n "$HIST_ROOT" ] || echo "run_daily.sh: [warn] HIST_ROOT 未设置 -> 功率真值读不到，只画预测"
@@ -61,21 +62,23 @@ record() {   # record <任务名> <日期> <退出码> <产物目录>
 }
 
 BT_ROOT_ARG=()
-[ "$CF_ENABLE" = "1" ] && BT_ROOT_ARG=(--backtest-root "$CF_OUT")
+if [ "$CF_ENABLE" = "1" ]; then BT_ROOT_ARG=(--backtest-root "$CF_OUT"); fi
 backtest_task() {   # backtest_task <short|ultra_short> <起报日> <起报时刻...>；失败只记 WARN
     [ "$CF_ENABLE" = "1" ] || return 0
     local pt=$1 D=$2; shift 2
     local rules=$CF_RULES_SHORT; [ "$pt" = "ultra_short" ] && rules=$CF_RULES_ULTRA
     local base=(); [ "$CF_NO_BASELINE" = "1" ] && base=(--no-baseline)
     echo; echo "==> [backtest-$pt] 起报日 ${D}，组 [${CF_SOURCES:-仅 baseline}]"
+    local limit=(); [ "${CF_TIMEOUT:-0}" != "0" ] && command -v timeout >/dev/null && limit=(timeout "$CF_TIMEOUT")
     # shellcheck disable=SC2086
-    "$CF_PY" backtest_infer.py --out "$CF_OUT" --predict-type "$pt" --report-time "$@" \
+    "${limit[@]}" "$CF_PY" backtest_infer.py --out "$CF_OUT" --predict-type "$pt" --report-time "$@" \
         --sources "$CF_SOURCES" --cf-scope "$CF_SCOPE" "${base[@]}" \
         --algo-home "$CF_ALGO_HOME" --jtdata-home "$CF_JTDATA_HOME" \
         ${CF_INFER_DIR:+--infer-dir "$CF_INFER_DIR"} ${CF_LOG_DIR:+--log-dir "$CF_LOG_DIR"} \
         ${rules:+--rules "$rules"} ${CF_ENGINE:+--engine "$CF_ENGINE"} $CF_EXTRA_ARGS
     local rc=$?
     if [ "$rc" -eq 0 ]; then SUMMARY+=("OK    backtest-$pt  $D  $CF_OUT")
+    elif [ "$rc" -eq 124 ]; then SUMMARY+=("WARN  backtest-$pt  $D  (超时 ${CF_TIMEOUT}s，已跑完的组照画，下次接着跑)")
     else SUMMARY+=("WARN  backtest-$pt  $D  (exit $rc，图上缺的组不画，日志见上)"); fi
     return 0
 }

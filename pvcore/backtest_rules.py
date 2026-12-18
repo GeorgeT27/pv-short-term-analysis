@@ -54,7 +54,7 @@ class GroupRules:
 def parse_sources(spec: str | None, default_scope: str = "future") -> tuple[list[Group], list[str]]:
     """-> (组列表, 错误列表)。写错的组只进错误列表，其余组照常返回；重复的组只留一个。"""
     if default_scope not in SCOPES:
-        return [], [f"--cf-scope 应为 {'/'.join(SCOPES)}，收到 {default_scope!r}"]
+        return [], [f"缺省范围应为 {'/'.join(SCOPES)}，收到 {default_scope!r}"]
     groups, errors = [], []
     text = (spec or "").replace("；", ";").replace("，", ",")
     for part in re.split(r"[;\n]", text):
@@ -67,7 +67,7 @@ def parse_sources(spec: str | None, default_scope: str = "future") -> tuple[list
             errors.append(f"组 {part!r}：范围应为 {'/'.join(SCOPES)}，收到 {scope!r}")
             continue
         srcs, bad = [], []
-        for n in (x.strip() for x in names.split(",")):
+        for n in (x.strip().lower() for x in names.split(",")):
             if not n:
                 continue
             n = ALIASES.get(n, n)
@@ -77,7 +77,7 @@ def parse_sources(spec: str | None, default_scope: str = "future") -> tuple[list
             continue
         srcs = tuple(dict.fromkeys(srcs))
         g = Group(f"{'+'.join(srcs)}@{scope}", srcs, scope)
-        if g.id not in {x.id for x in groups}:
+        if (frozenset(srcs), scope) not in {(frozenset(x.sources), x.scope) for x in groups}:   # ec,gdfs 与 gdfs,ec 是同一组
             groups.append(g)
     return groups, errors
 

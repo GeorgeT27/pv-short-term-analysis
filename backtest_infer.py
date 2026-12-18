@@ -9,7 +9,8 @@
   python backtest_infer.py --out daily_out/backtest --predict-type ultra_short \
       --report-time "2026-12-17 02:15..19:45/15min" --sources "solargis"
 
-所有写出都在 --out 里（线上 data/train、result 目录不会被写）；已跑过的 (起报, 组) 自动跳过，--force 重跑。
+所有写出都在 --out 里（推理的输出路径全部改到这里；--out 放在线上目录里会被拒绝；跑完若发现线上分区有新文件会告警）。
+已跑过的 (起报, 组) 自动跳过（上次失败的会重跑），--force 全部重跑。
 退出码：0 全部成功；1 部分起报 / 组失败（已告警）；2 配置或推理代码加载失败，什么都没跑。
 """
 from __future__ import annotations
@@ -17,6 +18,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import traceback
 
 from pvcore.backtest_runner import DEFAULT_ALGO_HOME, DEFAULT_JTDATA_HOME, PREDICT_TYPES, Config, log, run
 
@@ -51,7 +53,12 @@ def main(argv=None) -> int:
                  scope=a.cf_scope, baseline=not a.no_baseline, infer_dir=a.infer_dir or a.algo_home,
                  algo_home=a.algo_home, jtdata_home=a.jtdata_home, log_dir=a.log_dir, rules=a.rules,
                  engine=a.engine, force=a.force)
-    s = run(cfg)
+    try:
+        s = run(cfg)
+    except Exception as e:                                   # noqa: BLE001 —— 兜底：回测是附属功能，只返回码，不抛到日报
+        log(f"[warn] 回测异常退出: {type(e).__name__}: {e}")
+        traceback.print_exc()
+        return 2
     for t, g, why in s.failed:
         log(f"[warn] 失败 {t} {g}: {why}")
     for e in s.errors:

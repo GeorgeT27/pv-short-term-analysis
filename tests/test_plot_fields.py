@@ -12,7 +12,7 @@ import pytest
 from pvcore.panels import (DEFAULT_PANELS, input_fields, line_color, make_panels, parse_plot_fields, row_names,
                            warn_missing)
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 GDFS, EC, SG = "GDFS_JTHFGNED_MID_JTNWQISX_GHI", "EC_JTKRD7RO_GHI", "GHI_SOLARGIS"
 SPEC = f"""
 GHI = general_GHI, {GDFS}, {EC}, {SG}, {EC}_p13

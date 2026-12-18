@@ -16,6 +16,7 @@ import pandas as pd
 
 from .input_table import col_series, load_input, station_rows
 from .panel_data import BT_POWER_COL, Backtest
+from .weather_aggregation import rule_fields
 from .predict_ds import load_short_predictions
 from .ultra import apply_night_zero, lead1_series, lead_average, load_ultra_history, load_ultra_inputs, load_ultra_predictions
 
@@ -44,8 +45,11 @@ def ok_groups(meta: dict, times: list[str] | None = None) -> list[str]:
     """按 meta 的组顺序，返回至少有一次起报成功的组（times 给出时只看这些起报 HH:MM）。"""
     runs = {k: v for k, v in (meta.get("runs") or {}).items() if times is None or k in times}
     order = list(meta.get("group_order") or meta.get("groups") or [])
+    if times is not None and not runs:
+        print(f"  [warn] [backtest] meta 里没有起报 {times} 的记录（实际有 {sorted(meta.get('runs') or {})}）-> 不画回测预测")
+        return []
     good = [g for g in order if any(isinstance(r, dict) and r.get(g) == "ok" for r in runs.values())]
-    bad = [g for g in order if g not in good and any(isinstance(r, dict) and g in r for r in runs.values())]
+    bad = [g for g in order if g not in good]
     if bad:
         print(f"  [warn] [backtest] 组 {bad} 没有成功的起报 -> 不画")
     return good
@@ -56,8 +60,12 @@ def table_dir(root: str, table: str, area: str, predict_type: str, D, group: str
     return os.path.join(base, table, f"area={area}", f"predict_type={predict_type}", f"date={pd.Timestamp(D):%Y-%m-%d}")
 
 
+DEFAULT_AREA = "province_guangxi_solar"
+SHORT_ISSUE = "10:00"                                    # 短期回测只看 10:00 起报（与 backtest_runner.SHORT_ISSUE 一致）
+
+
 def _area(meta: dict) -> str:
-    return str(meta.get("area") or "province_guangxi_solar")
+    return str(meta.get("area") or DEFAULT_AREA)
 
 
 def group_rules(meta: dict, groups: list[str]) -> dict:
@@ -72,7 +80,7 @@ def rule_fields_all(rules: dict, side: str | None = None) -> set[str]:
     for rs in rules.values():
         for r in rs:
             if side is None or str(r.get("agg_output_col", "")).endswith("_predict") == (side == "future"):
-                out.update(f["field"] for f in (r.get("input_cols") or {}).get("fields", []) if isinstance(f, dict) and "field" in f)
+                out.update(rule_fields(r))
     return out
 
 
@@ -97,7 +105,7 @@ def load_short_backtest(root: str, D, pred_models=None) -> ShortBacktest | None:
     if meta is None:
         return None
     area = _area(meta)
-    groups = ok_groups(meta, ["10:00"])
+    groups = ok_groups(meta, [SHORT_ISSUE])
     inp = load_input(table_dir(root, "ds_trajectory_input", area, "short", D), tag="backtest-input")
     preds = {}
     for g in groups:

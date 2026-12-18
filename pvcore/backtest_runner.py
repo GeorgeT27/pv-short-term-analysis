@@ -18,7 +18,6 @@
 from __future__ import annotations
 
 import contextlib
-import copy
 import datetime as dt
 import glob
 import hashlib
@@ -43,6 +42,8 @@ PREDICT_TYPES = ("short", "ultra_short")
 RULES_ATTR = {"short": "RULES_SHORT", "ultra_short": "RULES_ULTRA"}
 SHORT_ISSUE = "10:00"
 FMT = "%Y-%m-%d %H:%M:%S"
+MAX_REPORT_TIMES = 5000                                 # 防止写错范围（如 /1min 跨很多天）展开出海量起报
+CATCH = (Exception, SystemExit)                         # multi_infer 内部 sys.exit 也只算该次失败
 
 
 @dataclass
@@ -71,7 +72,9 @@ class Summary:
 
     @property
     def exit_code(self) -> int:
-        return 2 if self.errors and not (self.ok or self.skipped) else (1 if self.failed or self.errors else 0)
+        if self.errors and not (self.ok or self.skipped or self.failed):
+            return 2                                     # 配置 / 加载问题，什么都没跑
+        return 1 if self.failed or self.errors else 0
 
 
 def log(msg: str):
@@ -109,9 +112,14 @@ def expand_report_times(items, predict_type: str) -> list[str]:
             b = _at(day1 or day, t1) if t1 else a
             if b < a:
                 raise ValueError(f"{piece!r}：结束早于开始")
-            delta = dt.timedelta(minutes=int(step or 15))
+            minutes = int(step) if step else 15
+            if minutes < 1:
+                raise ValueError(f"{piece!r}：步长至少 1min")
+            delta = dt.timedelta(minutes=minutes)
             while a <= b:
                 out.add(a)
+                if len(out) > MAX_REPORT_TIMES:
+                    raise ValueError(f"起报时刻超过 {MAX_REPORT_TIMES} 个，请检查范围 / 步长：{piece!r}")
                 a += delta
     return [t.strftime(FMT) for t in sorted(out)]
 
@@ -215,8 +223,8 @@ def sandbox_instance(inst, root: str, cfg: Config) -> list[str]:
     rep = _path_replacements(cfg)
     danger = (os.path.join(rep[DEFAULT_ALGO_HOME], "data"), os.path.join(rep[DEFAULT_JTDATA_HOME], "data", "result"))
     return [k for k, v in vars(inst).items()
-            if isinstance(v, str) and k not in SANDBOX_ATTRS and k != "save_path"
-            and any(os.path.abspath(v).startswith(d) for d in danger)]
+            if isinstance(v, (str, os.PathLike)) and k not in SANDBOX_ATTRS and k != "save_path"
+            and any(os.path.abspath(os.fspath(v)).startswith(d) for d in danger)]
 
 
 def install_save_router(mi, state: dict):
@@ -281,11 +289,19 @@ def meta_path(root: str, pt: str, day: str) -> str:
 
 
 def load_meta(path: str) -> dict:
+    """读 meta；文件坏了先留一份 .bak 再从空开始（只告警），不存在就是空。"""
+    if not os.path.exists(path):
+        return {}
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+        if isinstance(data, dict):
+            return data
+        raise ValueError("顶层不是对象")
+    except (OSError, ValueError) as e:
+        log(f"[warn] meta 读不了（{_short_error(e)}）-> 备份为 .bak，从空开始记录")
+        with contextlib.suppress(OSError):
+            os.replace(path, path + ".bak")
         return {}
 
 
@@ -301,13 +317,38 @@ def write_json(path: str, data: dict):
             os.unlink(tmp)
 
 
+def save_meta(path: str, data: dict):
+    """写 meta 失败（磁盘满、无权限）只告警：推理结果已经在沙箱里了。"""
+    try:
+        write_json(path, data)
+    except OSError as e:
+        log(f"[warn] 写 meta 失败 {path}: {_short_error(e)}")
+
+
 def _short_error(e: BaseException) -> str:
     return f"{type(e).__name__}: {e}"[:500]
+
+
+def production_dirs(cfg: Config) -> list[str]:
+    """线上目录：沙箱（--out / --log-dir）不许放在这些目录里面。"""
+    rep = _path_replacements(cfg)
+    return [os.path.join(rep[DEFAULT_ALGO_HOME], "data"), os.path.join(rep[DEFAULT_ALGO_HOME], "checkpoints"),
+            rep[DEFAULT_JTDATA_HOME]]
+
+
+def _inside(path: str, parent: str) -> bool:
+    path, parent = os.path.realpath(path), os.path.realpath(parent)
+    return path == parent or path.startswith(parent.rstrip(os.sep) + os.sep)
 
 
 # ------------------------------------------------------------------ 主流程
 def run(cfg: Config) -> Summary:
     s = Summary()
+    for name, path in (("--out", cfg.out), ("--log-dir", cfg.log_dir)):
+        bad = [d for d in production_dirs(cfg) if path and _inside(path, d)]
+        if bad:
+            s.errors.append(f"{name} {path} 在线上目录 {bad[0]} 里面，拒绝运行（请换一个沙箱目录）")
+            return s
     if cfg.predict_type not in PREDICT_TYPES:
         s.errors.append(f"--predict-type 应为 {PREDICT_TYPES}，收到 {cfg.predict_type!r}")
         return s
@@ -330,9 +371,20 @@ def run(cfg: Config) -> Summary:
     root = os.path.abspath(cfg.out)
     pt = cfg.predict_type
 
-    def pending(rt):
+    metas = {}
+
+    def done(rt, g):
+        """有该组的场站预测，且 meta 里该次没记成失败（handle 写完场站表后才失败的也要重跑）。"""
         day = f"{rt:%Y-%m-%d}"
-        return [g for g in groups if cfg.force or not ds_files(root, f"ds_trajectory_pred_{pt}_station", pt, day, rt, g.id)]
+        if not ds_files(root, f"ds_trajectory_pred_{pt}_station", pt, day, rt, g.id):
+            return False
+        if day not in metas:
+            metas[day] = load_meta(meta_path(root, pt, day))
+        status = (metas[day].get("runs") or {}).get(f"{rt:%H:%M}", {}).get(g.id, "ok")
+        return status == "ok"
+
+    def pending(rt):
+        return [g for g in groups if cfg.force or not done(rt, g)]
 
     todo = [(rt, pending(rt)) for rt in times]
     for rt, need in todo:
@@ -352,7 +404,8 @@ def run(cfg: Config) -> Summary:
         else:
             template = list(getattr(mi, rules_attr))
         engine_fn = load_file_module("_backtest_engine_file", cfg.engine).aggregate_features if cfg.engine else None
-    except (Exception, SystemExit) as e:                                # noqa: BLE001 —— 导入失败只告警，交给调用方
+        orig_rules, orig_agg, orig_save = getattr(mi, rules_attr), mi.aggregate_features, None
+    except CATCH as e:                                                  # noqa: BLE001 —— 导入失败只告警，交给调用方
         log(f"[warn] 加载推理代码失败 -> 不做回测重推: {_short_error(e)}")
         traceback.print_exc()
         s.errors.append(f"load: {_short_error(e)}")
@@ -365,7 +418,6 @@ def run(cfg: Config) -> Summary:
             log(f"[warn] 组 {g.id}: {note}")
         built[g.id] = gr
 
-    orig_rules, orig_agg, orig_save = getattr(mi, rules_attr), mi.aggregate_features, None
     log_dir = cfg.log_dir or os.path.join(root, "logs")
     state = {"root": root, "input_root": os.path.join(root, "input"), "group_root": None}
     info = {"multi_infer": _file_info(os.path.join(cfg.infer_dir, "multi_infer.py")),
@@ -387,7 +439,7 @@ def run(cfg: Config) -> Summary:
         prov = m.group(1) if m else "guangxi"
         get_feature_store = FeatureStoreOnce(inst)
         inst.get_feature_store = get_feature_store
-    except (Exception, SystemExit) as e:                                # noqa: BLE001
+    except CATCH as e:                                                  # noqa: BLE001
         log(f"[warn] 初始化 MultiInfer 失败 -> 不做回测重推: {_short_error(e)}")
         traceback.print_exc()
         s.errors.append(f"init: {_short_error(e)}")
@@ -396,8 +448,13 @@ def run(cfg: Config) -> Summary:
 
     try:
         for day in sorted({f"{rt:%Y-%m-%d}" for rt, _ in todo}):
-            _run_day(mi, inst, cfg, root, day, [(rt, need) for rt, need in todo if f"{rt:%Y-%m-%d}" == day],
-                     groups, built, state, rules_attr, get_feature_store, prov, area, info, s)
+            try:
+                _run_day(mi, inst, cfg, root, day, [(rt, need) for rt, need in todo if f"{rt:%Y-%m-%d}" == day],
+                         groups, built, state, rules_attr, get_feature_store, prov, area, info, s)
+            except CATCH as e:                                          # noqa: BLE001 —— 兜底：这一天剩下的不跑，其余天照跑
+                log(f"[warn] {day} 回测中断: {_short_error(e)}")
+                traceback.print_exc()
+                s.errors.append(f"{day}: {_short_error(e)}")
     finally:
         _restore(mi, rules_attr, orig_rules, orig_agg, orig_save)
     log(f"完成：成功 {len(s.ok)}，跳过 {len(s.skipped)}，失败 {len(s.failed)}")
@@ -415,6 +472,7 @@ def _run_day(mi, inst, cfg, root, day, todo, groups, built, state, rules_attr, g
     pt = cfg.predict_type
     mpath = meta_path(root, pt, day)
     meta = load_meta(mpath)
+    meta.pop("leaked", None)                             # 只记本次跑出来的
     meta.update({"schema": 1, "predict_type": pt, "date": day, "area": area, **info,
                  "group_order": list(dict.fromkeys([g.id for g in groups] + list(meta.get("group_order", []))))})
     gdefs = meta.setdefault("groups", {})
@@ -429,10 +487,18 @@ def _run_day(mi, inst, cfg, root, day, todo, groups, built, state, rules_attr, g
         t = rt.strftime(FMT)
         key = f"{rt:%H:%M}"
         rec = runs.setdefault(key, {})
-        inst.report_time = t
-        if hasattr(inst, "_refresh_time_range"):
-            inst._refresh_time_range()
         log(f"{pt} 起报 {t}: 组 {[g.id for g in need]}")
+        try:
+            inst.report_time = t
+            if hasattr(inst, "_refresh_time_range"):
+                inst._refresh_time_range()
+        except CATCH as e:                                              # noqa: BLE001
+            log(f"  [warn] 设置起报时刻失败 -> 该起报全部组跳过: {_short_error(e)}")
+            for g in need:
+                rec[g.id] = f"report_time: {_short_error(e)}"
+                s.failed.append((t, g.id, f"report_time: {_short_error(e)}"))
+            save_meta(mpath, meta)
+            continue
         if ds_files(root, INPUT_TABLE, pt, day, rt) and not cfg.force:
             gfs.built.add(t)
             rec["input"] = rec.get("input", "ok")
@@ -441,14 +507,14 @@ def _run_day(mi, inst, cfg, root, day, todo, groups, built, state, rules_attr, g
             try:
                 gfs(prov=prov)
                 rec["input"] = "ok"
-            except (Exception, SystemExit) as e:                        # noqa: BLE001
+            except CATCH as e:                                          # noqa: BLE001
                 rec["input"] = _short_error(e)
                 log(f"  [warn] 重建 input 失败 -> 该起报全部组跳过: {_short_error(e)}")
                 traceback.print_exc()
                 for g in need:
                     rec[g.id] = "input failed"
                     s.failed.append((t, g.id, f"input: {_short_error(e)}"))
-                write_json(mpath, meta)
+                save_meta(mpath, meta)
                 continue
         for g in need:
             setattr(mi, rules_attr, built[g.id].rules)
@@ -460,7 +526,7 @@ def _run_day(mi, inst, cfg, root, day, todo, groups, built, state, rules_attr, g
                 rec[g.id] = "ok"
                 s.ok.append((t, g.id))
                 log(f"  组 {g.id}: ok")
-            except (Exception, SystemExit) as e:                        # noqa: BLE001 —— 单组失败不影响其余组
+            except CATCH as e:                                          # noqa: BLE001 —— 单组失败不影响其余组
                 rec[g.id] = _short_error(e)
                 s.failed.append((t, g.id, _short_error(e)))
                 log(f"  [warn] 组 {g.id} 失败 -> 跳过: {_short_error(e)}")
@@ -468,11 +534,11 @@ def _run_day(mi, inst, cfg, root, day, todo, groups, built, state, rules_attr, g
             finally:
                 state["group_root"] = None
         meta["updated_at"] = dt.datetime.now().isoformat(timespec="seconds")
-        write_json(mpath, meta)
+        save_meta(mpath, meta)
     after = snapshot_files(watch)
     leaked = sorted(p for p, m in after.items() if before.get(p) != m)
     if leaked:
         log(f"[warn] 线上目录出现了新写入（应全部在沙箱里；若同时有线上任务在写同一天的分区，可能是它们）: {leaked[:10]}")
         meta["leaked"] = leaked
-        write_json(mpath, meta)
+        save_meta(mpath, meta)
 

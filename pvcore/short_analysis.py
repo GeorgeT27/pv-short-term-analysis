@@ -14,7 +14,7 @@ import pandas as pd
 from .history_raw import is_area_station
 from .input_table import capacity, col_series, station_rows
 from .metrics import scoring_prediction, flag_outliers, nanwang_factor_row, rmse
-from .panel_data import build_panels, find, has_data
+from .panel_data import build_panels_or_skip_backtest, find, has_data
 from .panels import DEFAULT_PANELS
 from .plots_short import plot_dashboard
 from .plots_station import plot_station
@@ -75,7 +75,7 @@ def _station(ctx, st, win, pfx):
             bt = ctx.backtest.for_station(st)
         except Exception as e:                               # noqa: BLE001 —— 回测线出错只少画，不影响线上
             print(f"  {pfx}[warn] station {st}: backtest lines skipped ({type(e).__name__}: {e})")
-    pdat = build_panels(ctx.panels, fetch, models, metric, bt)
+    pdat = build_panels_or_skip_backtest(ctx.panels, fetch, models, metric, bt, f"  {pfx}[warn] station {st}")
     prow, rec, no_truth = None, {"station": st}, False
 
     pred = models.get(metric) if metric else None

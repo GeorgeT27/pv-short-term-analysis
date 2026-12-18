@@ -183,6 +183,8 @@ generate_report.py               单独命令：把一个起报日打包成离�
 backtest_infer.py                回测重推（模型环境的 python 运行），产物给分析脚本 --backtest-root 读
 run_short.sh                     单次正式短期分析
 pvcore/                          实现（模块清单见 pvcore/__init__.py）
+tests/                           全部测试（pytest，正式运行不调用）
+demo/                            演示页生成脚本与样例
 ```
 
 ## 离线网页（单独命令）
@@ -208,7 +210,11 @@ python3 generate_report.py --out-dir daily_out --date 2026-11-13
 ## 迁移到新环境
 
 目录已清理模拟数据、历史样例输出、mock 生成器及其端到端测试、旧压缩包和本地虚拟环境。
-保留的 `test_*.py` 是不依赖 mock 生成器的单元测试，正式运行不调用它们。
+测试都在 `tests/` 下，正式运行不调用它们。在仓库根目录运行：
+
+```bash
+python -m pytest -q            # pytest.ini 指定只收集 tests/；浏览器测试要 playwright 并设 PV_BROWSER_EXECUTABLE=<chrome 路径>，不设则跳过
+```
 
 使用 Python 3.10 或更新版本，在目标环境安装运行依赖：
 

@@ -85,7 +85,7 @@ def aggregate(df: pd.DataFrame) -> pd.DataFrame:
             for rule in rules.RULES:
                 try:
                     part = engine.aggregate_features(part, [rule])
-                except (ValueError, TypeError, KeyError) as err:
+                except Exception as err:                     # noqa: BLE001 —— 一行一条规则出错只把该格置空
                     print(f"  [warn] weather row {i}, {rule['agg_output_col']}: {err}")
                     part[rule['agg_output_col']] = np.nan
             parts.append(part)

@@ -12,7 +12,7 @@ import pytest
 
 @pytest.fixture(scope="module")
 def daily_outputs(tmp_path_factory):
-    ROOT = Path(__file__).resolve().parent
+    ROOT = Path(__file__).resolve().parent.parent
     BASE = tmp_path_factory.mktemp("pv-daily")
     TRAIN = BASE / "train"
     OUT = BASE / "out"
@@ -172,7 +172,7 @@ def test_offline_browser(daily_outputs):
 def test_daily_failure_reports_it_and_keeps_existing_results(daily_outputs, tmp_path, issue, failed_task):
     """One failed task: exit 1, name it in the summary, leave its folder alone and still run the others."""
     import shutil
-    root = Path(__file__).resolve().parent
+    root = Path(__file__).resolve().parent.parent
     shutil.copytree(daily_outputs / 'train', tmp_path / 'train')
     shutil.copytree(daily_outputs / 'out', tmp_path / 'out')
     missing = tmp_path / f'train/ds_trajectory_input/area=province_guangxi_solar/predict_type=short/date={issue}'
@@ -194,7 +194,7 @@ def test_daily_failure_reports_it_and_keeps_existing_results(daily_outputs, tmp_
 
 def test_three_days_later_adds_d4_and_preserves_history(daily_outputs, tmp_path):
     import shutil
-    root=Path(__file__).resolve().parent
+    root=Path(__file__).resolve().parent.parent
     out=tmp_path/'out'
     shutil.copytree(daily_outputs/'out',out)
     old={p.relative_to(out):p.read_bytes() for p in out.rglob('report.json')}

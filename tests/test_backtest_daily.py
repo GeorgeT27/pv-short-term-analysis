@@ -12,7 +12,7 @@ import pytest
 
 from test_backtest_runner import FAKE_ENGINE, FAKE_MULTI_INFER, FAKE_STORE
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 AREA = "province_guangxi_solar"
 TODAY = "2026-11-18"                 # short-new 11-16, short-refresh 11-13, ultra 11-17
 

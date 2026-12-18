@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from backtest_infer import main
-from pvcore.backtest_runner import expand_report_times
+from pvcore.backtest_runner import Summary, expand_report_times
 
 FAKE_STORE = '''
 import os
@@ -111,6 +111,8 @@ class MultiInfer:
             save_ds_table(out[sel], base_path=self.train_data_saved_dir,
                           table_name=f"ds_trajectory_pred_{self.predict_type}_{kind}", area=self.areas[0],
                           predict_type=self.predict_type, report_time=self.report_time)
+        if os.environ.get("FAKE_FAIL_AFTER_SAVE"):
+            raise RuntimeError("failed after the station table was saved")
         if os.environ.get("FAKE_LEAK"):
             leak = algo_home_path / "data/train/ds_trajectory_pred_short_station/area=province_guangxi_solar"
             leak = leak / f"predict_type={self.predict_type}" / f"date={rt:%Y-%m-%d}"
@@ -233,3 +235,43 @@ def test_rules_and_engine_files_are_pluggable(env, tmp_path):
     env["run"]("--predict-type", "short", "--report-time", "2026-12-16", "--rules", str(rules),
                "--engine", str(engine), sources="")
     assert preds(env["out"], "baseline")["M"].iloc[0][0] == pytest.approx(6.0)     # 规则选 solargis 300，引擎 ×2
+
+
+def test_bad_report_time_step_or_huge_range_is_rejected():
+    with pytest.raises(ValueError, match="步长"):
+        expand_report_times(["2026-12-17 00:00..23:45/0min"], "ultra_short")
+    with pytest.raises(ValueError, match="超过"):
+        expand_report_times(["2026-01-01 00:00..2026-12-31 23:59/1min"], "ultra_short")
+
+
+def test_group_that_failed_after_saving_is_rerun(env, monkeypatch):
+    monkeypatch.setenv("FAKE_FAIL_AFTER_SAVE", "1")
+    assert env["run"]("--predict-type", "short", "--report-time", "2026-12-16", "--no-baseline", sources="solargis") == 1
+    assert preds(env["out"], "solargis_nuoya@future") is not None                    # 场站表写了，但这次算失败
+    monkeypatch.delenv("FAKE_FAIL_AFTER_SAVE")
+    assert env["run"]("--predict-type", "short", "--report-time", "2026-12-16", "--no-baseline", sources="solargis") == 0
+    assert len(env["calls"]("handle")) == 1                                           # 第二次真的重跑了
+
+
+def test_out_inside_production_dir_is_refused(env):
+    code = main(["--out", str(env["home"] / "data" / "bt"), "--infer-dir", str(env["infer"]),
+                 "--algo-home", str(env["home"]), "--jtdata-home", str(env["jt"]),
+                 "--predict-type", "short", "--report-time", "2026-12-16", "--sources", "solargis"])
+    assert code == 2 and env["calls"]("init") == []
+    assert not (env["home"] / "data" / "bt").exists()
+
+
+def test_corrupt_meta_is_backed_up_not_silently_lost(env, capsys):
+    meta = env["out"] / "meta" / "short_20261216.json"
+    meta.parent.mkdir(parents=True)
+    meta.write_text("{broken", encoding="utf-8")
+    assert env["run"]("--predict-type", "short", "--report-time", "2026-12-16", "--no-baseline", sources="solargis") == 0
+    assert "meta 读不了" in capsys.readouterr().out
+    assert (meta.parent / "short_20261216.json.bak").read_text(encoding="utf-8") == "{broken"
+    assert json.loads(meta.read_text(encoding="utf-8"))["runs"]["10:00"]["solargis_nuoya@future"] == "ok"
+
+
+def test_exit_code_distinguishes_config_problems_from_failed_runs():
+    assert Summary(errors=["bad"]).exit_code == 2
+    assert Summary(errors=["bad group"], failed=[("t", "g", "x")]).exit_code == 1
+    assert Summary(ok=[("t", "g")]).exit_code == 0

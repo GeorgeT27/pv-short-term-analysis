@@ -84,7 +84,7 @@ def test_issue_day_without_any_result_is_an_error(tmp_path):
 
 def test_command_requires_a_date(tmp_path):
     import subprocess, sys
-    root = Path(__file__).resolve().parent
+    root = Path(__file__).resolve().parent.parent
     save(tmp_path, "20261108")
     run = lambda *a: subprocess.run([sys.executable, "generate_report.py", "--out-dir", str(tmp_path), *a],
                                     cwd=root, capture_output=True, text=True)

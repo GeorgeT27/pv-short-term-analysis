@@ -4,7 +4,8 @@ from types import SimpleNamespace
 import pandas as pd
 
 from pvcore import weather_aggregation as adapter
-from pvcore.panel_data import BACKTEST, ENSEMBLE_COL, ONLINE, Backtest, build_panels, find, png_visible
+from pvcore.panel_data import (BACKTEST, ENSEMBLE_COL, ONLINE, Backtest, build_panels, build_panels_or_skip_backtest, find,
+                               has_data, png_visible)
 from pvcore.panels import make_panels
 
 S = pd.Series([1.0, 2.0], index=pd.date_range("2026-11-17", periods=2, freq="15min"))
@@ -122,3 +123,17 @@ def test_weather_rules_and_engine_pluggable_by_path(tmp_path, monkeypatch, capsy
     before = adapter.rules
     adapter.configure(str(tmp_path / "missing.py"), None)          # 加载失败：告警，继续用当前规则
     assert adapter.rules is before and "加载失败" in capsys.readouterr().out
+
+
+def test_broken_backtest_object_drops_backtest_lines_not_the_station(capsys):
+    broken = SimpleNamespace(fetch=bt_fetch)                 # 缺 groups / models：build_panels 会抛
+    pdat = build_panels_or_skip_backtest(PANELS, fetch, {"M": S}, "M", broken, "  [warn] station 1")
+    assert "[warn] station 1: backtest lines skipped" in capsys.readouterr().out
+    assert has_data(pdat) and not any(l.variant == BACKTEST for p in pdat for l in p.lines)
+
+
+def test_station_with_only_backtest_data_counts_as_no_data():
+    empty = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    pdat = build_panels(PANELS, lambda c, s: empty, {}, None, Backtest(bt_fetch, {"baseline": {"M": B}}))
+    assert any(not l.series.empty for p in pdat for l in p.lines if l.variant == BACKTEST)
+    assert not has_data(pdat)

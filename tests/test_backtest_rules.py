@@ -68,3 +68,9 @@ def test_baseline_is_an_unchanged_copy_and_missing_rule_is_noted():
     assert gr.rules == TEMPLATE and gr.rules is not TEMPLATE and gr.rules[1] is not TEMPLATE[1]
     gr = build_group_rules(TEMPLATE[:2], parse_sources("solargis@both")[0][0])
     assert any("general_TEMP_predict" in n for n in gr.notes)
+
+
+def test_source_names_ignore_case_and_order_duplicates():
+    groups, errors = parse_sources("EC,GDFS@future ; gdfs,ec@future ; SolarGIS@HIST")
+    assert errors == []
+    assert [g.id for g in groups] == ["ec_nuoya+gdfs_nuoya@future", "solargis_nuoya@hist"]

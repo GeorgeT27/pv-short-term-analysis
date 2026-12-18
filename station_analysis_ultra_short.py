@@ -26,7 +26,7 @@ from pvcore.backtest import load_ultra_backtest
 from pvcore.history_raw import is_area_station, load_power_truth
 from pvcore.input_table import CAP_COL, capacity, col_series, station_rows
 from pvcore.metrics import nanwang_ultrashort, rmse
-from pvcore.panel_data import build_panels, find, has_data
+from pvcore.panel_data import build_panels_or_skip_backtest, find, has_data
 from pvcore.panels import DEFAULT_PANELS, input_fields, panels_arg, warn_missing
 from pvcore.plots_station import plot_station
 from pvcore.predict_ds import metric_model_for
@@ -68,7 +68,7 @@ def _station(st, a, D, hist_df, inputs, mats, truth, grid, win, backtest=None):
             bt = backtest.for_station(st)
         except Exception as e:                               # noqa: BLE001 —— 回测线出错只少画
             print(f"  [warn] station {st}: backtest lines skipped ({type(e).__name__}: {e})")
-    pdat = build_panels(a.plot_fields, fetch, models, metric, bt)
+    pdat = build_panels_or_skip_backtest(a.plot_fields, fetch, models, metric, bt, f"  [warn] station {st}")
     power = find(pdat, "Power", "future")
     prow, no_truth = None, False
     if metric not in models:
