@@ -59,13 +59,6 @@ def test_missing_ultra_timestamp_skips_file(tmp_path):
     assert load_ultra_inputs(str(tmp_path), pd.Timestamp('2026-11-09'), keep=['X']) == []
 
 
-def test_missing_covariate_timestamp_skips_file(tmp_path):
-    from pvcore.covariate_real import load_covariate_real
-    p = tmp_path / 'bad.parquet'
-    pd.DataFrame({'station': ['bad'], 'GHI_real_future': [[1.]]}).to_parquet(p)
-    assert load_covariate_real([str(p)]) == {}
-
-
 def test_empty_station_skipped_but_good_station_exported(tmp_path):
     from pvcore.short_analysis import ShortContext, run_window
     D = pd.Timestamp('2026-11-08')
@@ -74,7 +67,7 @@ def test_empty_station_skipped_but_good_station_exported(tmp_path):
                            no_fleet=True)
     inp = pd.DataFrame({'station': ['empty', 'good'], 'timestamp_win': [D + 10 * pd.Timedelta(hours=1)] * 2})
     pred = pd.Series([1., 3.], index=pd.date_range('2026-11-09', periods=2, freq='30min'))
-    run_window(ShortContext(inp, {'good': {'M': pred}}, {}, {}, D, args), 'D+1',
+    run_window(ShortContext(inp, {'good': {'M': pred}}, {}, D, args), 'D+1',
                (D + pd.Timedelta(days=1), D + pd.Timedelta(days=2)), str(tmp_path))
     snap = json.loads((tmp_path / 'report.json').read_text())
     assert [r['st']['id'] for r in snap['rows']] == ['good']

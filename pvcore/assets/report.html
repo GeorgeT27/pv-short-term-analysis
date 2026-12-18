@@ -3,12 +3,13 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <!-- ECHARTS_INLINE -->
 <style>
-/* Layout: sticky control bar (类型 / 分析日 / 窗口 + 站点筛选) → tab strip → one working surface per tab.
-   Color: cool grey ground, white panels, amber = sun/accent; truth blue + scored-model red match the PNG reports. */
+/* Layout: sticky control bar (类型 / 起报日 + 站点筛选) → tab strip → one working surface per tab.
+   Color: cool grey ground, white panels, amber = sun/accent; truth blue, scored model red, other lines --p1..--p8. */
 :root {
   --bg: #eef1f5; --panel: #ffffff; --panel-2: #f5f7fa; --ink: #152033; --muted: #5d6a7e; --line: #d8dee7;
-  --accent: #c26800; --accent-ink: #ffffff; --band: rgba(226, 140, 30, .10); --band-strong: rgba(226, 140, 30, .24);
-  --truth: #1d6ad6; --metric: #d0383a; --c1: #7b5bc4; --c2: #138a7a; --c3: #9a7428; --c4: #c2559a;
+  --accent: #c26800; --band: rgba(226, 140, 30, .10); --band-strong: rgba(226, 140, 30, .24);
+  --truth: #1d6ad6; --metric: #d0383a; --c1: #7b5bc4; --c2: #138a7a; --c3: #9a7428;
+  --p1: #830b8e; --p2: #24a592; --p3: #ae80dc; --p4: #813c0f; --p5: #989401; --p6: #9c5a8d; --p7: #347d48; --p8: #4a33bb;
   --good: #23855a; --warn: #a87406; --bad: #c43b2b; --none: #7d889a;
   --good-bg: rgba(35,133,90,.12); --warn-bg: rgba(200,140,10,.15); --bad-bg: rgba(196,59,43,.12); --none-bg: rgba(125,136,154,.15);
   --hm-good: #cde9d9; --hm-warn: #f5e2b2; --hm-bad: #f2c6bd;
@@ -17,15 +18,17 @@
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0e131a; --panel: #161d27; --panel-2: #1c2531; --ink: #e3e8ef; --muted: #95a1b2; --line: #2a3445;
-  --accent: #f0a23c; --accent-ink: #1a1206; --band: rgba(240, 162, 60, .10); --band-strong: rgba(240, 162, 60, .22);
-  --truth: #5ea4ff; --metric: #ff6b66; --c1: #a98bf0; --c2: #3cc4ae; --c3: #d6ad5a; --c4: #ee86c3;
+  --accent: #f0a23c; --band: rgba(240, 162, 60, .10); --band-strong: rgba(240, 162, 60, .22);
+  --truth: #5ea4ff; --metric: #ff6b66; --c1: #a98bf0; --c2: #3cc4ae; --c3: #d6ad5a;
+  --p1: #c75fc0; --p2: #3cae93; --p3: #ffd166; --p4: #f3a6c8; --p5: #04a322; --p6: #d7346b; --p7: #b7b04a; --p8: #8fd0ff;
   --good: #4cc48a; --warn: #e3b03f; --bad: #ff7a69; --none: #8f9aab;
   --good-bg: rgba(76,196,138,.14); --warn-bg: rgba(227,176,63,.15); --bad-bg: rgba(255,122,105,.14); --none-bg: rgba(143,154,171,.15);
   --hm-good: #1f4a37; --hm-warn: #574616; --hm-bad: #5c2b25; color-scheme: dark; } }
 :root[data-theme="dark"] {
   --bg: #0e131a; --panel: #161d27; --panel-2: #1c2531; --ink: #e3e8ef; --muted: #95a1b2; --line: #2a3445;
-  --accent: #f0a23c; --accent-ink: #1a1206; --band: rgba(240, 162, 60, .10); --band-strong: rgba(240, 162, 60, .22);
-  --truth: #5ea4ff; --metric: #ff6b66; --c1: #a98bf0; --c2: #3cc4ae; --c3: #d6ad5a; --c4: #ee86c3;
+  --accent: #f0a23c; --band: rgba(240, 162, 60, .10); --band-strong: rgba(240, 162, 60, .22);
+  --truth: #5ea4ff; --metric: #ff6b66; --c1: #a98bf0; --c2: #3cc4ae; --c3: #d6ad5a;
+  --p1: #c75fc0; --p2: #3cae93; --p3: #ffd166; --p4: #f3a6c8; --p5: #04a322; --p6: #d7346b; --p7: #b7b04a; --p8: #8fd0ff;
   --good: #4cc48a; --warn: #e3b03f; --bad: #ff7a69; --none: #8f9aab;
   --good-bg: rgba(76,196,138,.14); --warn-bg: rgba(227,176,63,.15); --bad-bg: rgba(255,122,105,.14); --none-bg: rgba(143,154,171,.15);
   --hm-good: #1f4a37; --hm-warn: #574616; --hm-bad: #5c2b25; color-scheme: dark; }
@@ -43,11 +46,11 @@ header.bar { background: var(--panel); border-bottom: 1px solid var(--line); pos
 .brand svg { color: var(--accent); flex: none; }
 .brand h1 { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 24px; letter-spacing: .01em; line-height: 1.1; text-wrap: balance; }
 .brand .sub { color: var(--muted); font-size: 12px; }
-.mockpill { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid var(--accent); color: var(--accent); border-radius: 4px; font-size: 11px; letter-spacing: .06em; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; }
 .ctl { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); letter-spacing: .06em; }
 select, input[type="search"] { font: inherit; font-size: 14px; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; min-height: 34px; }
 select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible, tr:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#date { font-size: 18px; color: var(--ink); line-height: 34px; letter-spacing: 0; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-block: 0 10px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--ink); padding: 5px 12px; cursor: pointer; }
@@ -112,7 +115,6 @@ table.tbl { width: 100%; min-width: 980px; border-collapse: collapse; font-size:
 .chip.bad { color: var(--bad); background: var(--bad-bg); }
 .chip.none { color: var(--none); background: var(--none-bg); }
 .chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-.better { color: var(--good); font-size: 12px; }
 
 .st-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .st-tools select { min-width: 0; max-width: 100%; }
@@ -122,11 +124,14 @@ table.tbl { width: 100%; min-width: 980px; border-collapse: collapse; font-size:
 .mstat { border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 12px; display: inline-flex; gap: 8px; align-items: baseline; }
 .mstat b { font-family: var(--f-display); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mstat .sw { width: 10px; height: 3px; border-radius: 2px; display: inline-block; align-self: center; }
-.rowhead { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 -6px; }
+.bt { align-items: center; margin-top: 10px; font-size: 12px; }
+.bt .bt-k { color: var(--muted); }
+.bt label { border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.bt label .sw { width: 14px; height: 0; border-top: 2px dashed; display: inline-block; }
+.rowhead { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; }
 .rowhead h3 { margin: 0; font-family: var(--f-display); font-size: 18px; font-weight: 600; letter-spacing: .02em; }
 .rowhead span { color: var(--muted); font-size: 12px; }
 .empty { color: var(--muted); padding: 30px 0; text-align: center; }
-.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
 footer { color: var(--muted); font-size: 12px; padding-block: 0 30px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
@@ -140,10 +145,10 @@ section.tab, #daily-analysis { display: grid; gap: 22px; }
 .card { padding: 22px 24px; border-radius: 12px; }
 .card h2 { font-size: 17px; margin-bottom: 8px; }
 .card h3 { font-size: 14px; margin: 22px 0 8px; }
+.card .rowhead h3 { margin: 0; }
 .card .hint { line-height: 1.8; margin-bottom: 14px; }
 .brief-head { display:flex; align-items:end; justify-content:space-between; gap:16px; }
 .brief-head h2 { margin: 4px 0 0; font-size:26px; letter-spacing:-.04em; }
-.eyebrow { color:var(--accent); font-size:10px; font-weight:700; letter-spacing:.18em; }
 .tasks { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .task { padding:20px; border-radius:12px; }
 .task .v { font-size:32px; letter-spacing:-.04em; }
@@ -164,8 +169,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     </div>
     <div class="controls">
       <label class="ctl">预测类型<select id="mode"><option value="short">短期 · D+1</option><option value="medium">中期 · D+4</option><option value="ultra">超短期</option></select></label>
-      <label class="ctl">起报日<select id="date"></select></label>
-      <label class="ctl" id="winWrap">评估窗口<select id="win"></select></label>
+      <div class="ctl">起报日<strong id="date" class="num"></strong></div>
     </div>
   </div>
   <div class="wrap filters">
@@ -211,6 +215,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
         <span id="st-status"></span>
       </div>
       <div class="mstats" id="st-models" style="margin-top:10px"></div>
+      <div class="mstats bt" id="st-bt" hidden></div>
     </div>
     <div id="st-rows" style="display:grid;gap:16px"></div>
   </section>
@@ -238,14 +243,14 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     <div class="card"><h2>超短期起报覆盖</h2><p class="hint" id="cov-hint"></p><div class="ch tall" id="hl-cov"></div></div>
   </section>
 </main>
-<footer class="wrap">离线日报 · 数据来自本次及保留的分析快照。空白表示缺少对应数据或无法打分；时间为源数据的北京时间。</footer>
+<footer class="wrap">离线网页 · 只含所选起报日在文件夹里已有的结果。空白表示缺少对应数据或无法打分；时间为源数据的北京时间。</footer>
 
 <!-- REPORT_DATA -->
 <!-- REPORT_MODEL -->
 
 <script>
 (() => {
-  const { H, Q, DAY, T, LATEST, STN, MODELS, METRIC, DATES, TH, fmtD, fmtHM, fmtT, alias, truthReady, ultraWin,
+  const { H, Q, DAY, T, STN, MODELS, METRIC, TH, fmtD, fmtHM, fmtISO, fmtT, alias, ultraWin,
           report, stationSeries, leadDecay, health, coverage, nanmean } = PV;
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -255,8 +260,11 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const TABS = ["overview", "station", "models", "errors", "trend", "health"];
   let TASKS = [];
-  const initial = PV.snapshot("short", T - 2 * DAY, 1) || PV.reports.slice().sort((a, b) => b.D - a.D)[0];
-  const S = { mode: initial?.mode || "short", D: initial?.D ?? T, win: initial?.win || 1, kind: "all", q: "", status: "all", station: null, tab: "overview", sort: { k: "acc", dir: 1 } };
+  // 一个网页只有一个起报日；先打开 D+1，没有就打开已有的第一类。
+  const ISSUE = Date.parse(PV.raw.date + "T00:00:00Z");
+  const initial = PV.snapshot("short", ISSUE, 1) || PV.reports[0];
+  const S = { mode: initial?.mode || "short", D: ISSUE, win: initial?.win || 1, kind: "all", q: "", status: "all", station: null, tab: "overview", sort: { k: "acc", dir: 1 },
+    bt: { input: true, groupsOff: new Set(), models: null } };
 
   S.eval = S.D + (S.mode === "short" ? S.win * DAY : 0);
   const analytics = () => PV.raw.analytics?.[`${S.mode}|${S.D}|${S.mode === "short" ? S.win : 1}`] || {legacy:true,rows:[],models:[]};
@@ -267,19 +275,13 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
         : S.status === "none" ? r.status[0] === "none" : r.status[0] === "good"));
   const filt = rows => rows.filter(pass);
   const ids = () => new Set(filt(rep()).map(r => r.st.id));
-  const MODEL_COLORS = [
-    "#7b5bc4", "#138a7a", "#b07800", "#c2559a", "#397b32",
-    "#db7518", "#007f9e", "#825439", "#5974b8", "#a43965",
-    "#697b10", "#865fa0", "#008a63", "#ad653d", "#a35512",
-    "#3d7180", "#8e6c9f", "#526b3b", "#b64d86", "#61717e"
-  ];
+  // 非打分线的颜色：前 8 个按明暗主题各配一套（--p1..--p8），再多就按色相生成并改用虚线。
+  const PALETTE_SIZE = 8;
+  const paletteStyle = i => i < PALETTE_SIZE ? { color: tok(`--p${i + 1}`) } : { color: `hsl(${(i * 137.508) % 360}, 65%, 45%)`, dash: true };
   const MODEL_ORDER = [...new Set(PV.reports.flatMap(x =>
     (x.rows || []).flatMap(r => r.models || [])))].sort();
-  const modelColor = (m, r) => {
-    if (m === r.metric) return tok("--metric");
-    const i = Math.max(0, MODEL_ORDER.indexOf(m));
-    return MODEL_COLORS[i] || `hsl(${(i * 137.508) % 360}, 65%, 43%)`;
-  };
+  const modelStyle = (m, metric) => m === metric ? { color: tok("--metric") } : paletteStyle(Math.max(0, MODEL_ORDER.indexOf(m)));
+  const modelColor = (m, metric) => modelStyle(m, metric).color;
 
   // ---------- charts ----------
   let charts = [];
@@ -302,10 +304,11 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     const c = mk(el), has = l => l.data.some(p => p[1] != null && isFinite(p[1]));
     const series = cfg.lines.map(l => ({ type: "line", name: has(l) ? l.name : `${l.name}（无数据）`, data: l.data, showSymbol: false, connectNulls: false,
       lineStyle: { width: l.width || 1.4, type: l.dash ? "dashed" : "solid", color: l.color }, itemStyle: { color: l.color }, z: l.z || 2, emphasis: { focus: "series", lineStyle: { width: 3 } } }));
-    const host = series.find((s, i) => has(cfg.lines[i]));
-    if (host && cfg.marks) Object.assign(host, cfg.marks);
-    c.setOption({ useUTC: true, animation: false, grid: { left: 50, right: 14, top: 40, bottom: 26 }, legend: legend(), tooltip: timeTip(),
-      xAxis: timeAxis(cfg.min, cfg.max), yAxis: Object.assign(ax(), { type: "value", name: cfg.unit, min: cfg.ymin }), dataZoom: [{ type: "inside" }],
+    const names = series.map(s => s.name);
+    // 高亮与标线挂在单独的空线上：关掉任何一条曲线都不影响它们。
+    if (cfg.marks && cfg.lines.some(has)) series.push({ type: "line", name: "_marks", data: [], silent: true, ...cfg.marks });
+    c.setOption({ useUTC: true, animation: false, grid: { left: 50, right: 14, top: 54, bottom: 26 }, legend: { ...legend(), data: names, formatter: cfg.legendName }, tooltip: timeTip(),
+      xAxis: timeAxis(cfg.min, cfg.max), yAxis: Object.assign(ax(), { type: "value", name: cfg.unit, min: cfg.ymin, scale: cfg.ymin == null }), dataZoom: [{ type: "inside" }],
       series, graphic: cfg.lines.some(has) ? [] : noData() });
     if (cfg.group) c.group = cfg.group;
     return c;
@@ -331,30 +334,21 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     return c;
   }
   const goodScale = () => [tok("--hm-bad"), tok("--hm-warn"), tok("--hm-good")];
-  const badScale = () => [tok("--hm-good"), tok("--hm-warn"), tok("--hm-bad")];
 
   // ---------- controls ----------
   function syncControls() {
-    const ds = [...new Set(PV.reports.map(r => r.D))].sort((a,b)=>a-b);
-    if (!ds.includes(S.D) && ds.length) S.D = ds[ds.length-1];
     S.eval = S.D + (S.mode === "short" ? S.win*DAY : 0);
     PV.activate(S.mode, S.D, S.win);
     $("#mode").value = S.mode === "short" && S.win === 4 ? "medium" : S.mode;
-    $("#date").innerHTML = ds.slice().reverse().map(d => `<option value="${d}">${new Date(d).toISOString().slice(0,10)}</option>`).join("");
-    $("#date").value = S.D;
-    $("#winWrap").hidden = true;
-    $("#win").innerHTML = '<option value="1">D+1</option><option value="4">D+4</option>';
-    $("#win").value = S.win;
+    $("#date").textContent = fmtISO(S.D);
     $$(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.kind === S.kind)));
     $("#status").value = S.status;
     $$("nav.tabs a").forEach(a => { if (a.getAttribute("href") === "#" + S.tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    $("#sub").textContent = `${PV.raw.area || "光伏预测"} · 报告日 ${PV.raw.today} · ${PV.reports.length} 份分析快照 · 北京时间${analytics().legacy ? " · 当前为旧口径或无快照" : " · 夜间置零 / 缺失排除"}`;
+    $("#sub").textContent = `${PV.raw.area || "光伏预测"} · 北京时间${analytics().legacy ? "" : " · 夜间置零 / 缺失排除"}`;
     const all = rep(), vis = filt(all);
     $("#count").textContent = `显示 ${vis.length} / ${all.length} 个站点`;
   }
   $("#mode").addEventListener("change", e => { S.mode = e.target.value === "ultra" ? "ultra" : "short"; S.win = e.target.value === "medium" ? 4 : 1; render(); });
-  $("#date").addEventListener("change", e => { S.D = +e.target.value; render(); });
-  $("#win").addEventListener("change", e => { S.win = +e.target.value; render(); });
   $$(".seg button").forEach(b => b.addEventListener("click", () => { S.kind = b.dataset.kind; render(); }));
   $("#q").addEventListener("input", e => { S.q = e.target.value; render(); });
   $("#status").addEventListener("change", e => { S.status = e.target.value; render(); });
@@ -371,13 +365,13 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     const three=stationRows.map(r=>[esc(nm(r.st)),...byMode.map(m=>{
       const x=m.get(r.st.id), o=x?.by?.[x.metric];
       if (x?.legacy) return `${f1(x.acc)}%<div class="kind">旧口径 · 需重跑</div>`;
-      return x ? `${x.acc == null ? '—' : f1(x.acc)+'%'}<div class="kind">真值 ${x.truthCount}/${x.grid.length} · 打分 ${o?.n??'—'}/${x.grid.length}</div>` : '暂无数据';
+      return x ? `${x.acc == null ? '—' : f1(x.acc)+'%'}<div class="kind">真值 ${x.truthCount}/${x.grid.length} · 打分 ${o?.n??'—'}/${x.grid.length}</div>` : '缺失';
     })]);
     const pairs=rows.filter(r=>r.pair).map(r=>[esc(r.id),r.pair.n,f1(r.pair.scores['D+4']),f1(r.pair.scores['D+1']),sgn(r.pair.delta)]);
     const low=rows.filter(r=>r.kind==='st'&&r.acc!=null).sort((x,y)=>x.acc-y.acc).slice(0,5);
     const drop=rows.filter(r=>r.kind==='st'&&r.delta!=null&&r.delta<0).sort((x,y)=>x.delta-y.delta).slice(0,5);
     const stable=rows.map(r=>[esc(r.id),`${r.days}/7`,f1(r.median),f1(r.minimum),f1(r.std)]);
-    $('#daily-analysis').innerHTML = `<div class="card"><h2>同一起报日 · 三种时效</h2><p class="hint">各类型均来自当前起报日；短期对应 ${fmtD(S.D+DAY)}，中期对应 ${fmtD(S.D+4*DAY)}，超短期对应 ${fmtD(S.D)}。缺少快照显示暂无数据，中期仍使用短期公式。</p>${table(['站点','短期 D+1 %','中期 D+4 %','超短期 %'],three)}</div>
+    $('#daily-analysis').innerHTML = `<div class="card"><h2>同一起报日 · 三种时效</h2><p class="hint">各类型均来自当前起报日；短期对应 ${fmtD(S.D+DAY)}，中期对应 ${fmtD(S.D+4*DAY)}，超短期对应 ${fmtD(S.D)}。文件夹里没有的显示缺失，中期仍使用短期公式。</p>${table(['站点','短期 D+1 %','中期 D+4 %','超短期 %'],three)}</div>
       <details class="card"><summary>每日分析 · 样本、变化与稳定性</summary>
       <p class="hint">02:15–19:45 之外有效预测按 0 打分；缺失不补值。昨日变化采用相同模型的各日有效样本，仅供预警；7日统计按当前评估日往前7个自然日，缺日不填补。</p>
       <div class="grid2"><div><h3>最低准确率 · 场站 TOP 5</h3>${table(['站点','南网 %'],low.map(r=>[esc(r.id),f1(r.acc)]))}</div>
@@ -386,6 +380,10 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
       <h3>最近7日稳定性 · 当前时效与打分模型</h3>${table(['站点','有效天数','中位数 %','最低 %','标准差 / 百分点'],stable)}
       ${a.legacy?'<p class="hint">当前快照尚未采用新口径，分析留空；重跑分析后自动生成。</p>':''}</details>`;
   }
+
+  const madeAt = snap => { const t = Date.parse(snap.generated_at); return Number.isFinite(t) ? fmtT(t + 8 * H) : "时间未知"; };
+  const whyMissing = (mode, D, win) => { const day = D + (mode === "short" ? win * DAY : 0);
+    return day >= T ? `预测的是 ${fmtD(day)}，截至 ${fmtD(T)} 还没过完` : "文件夹里没有这份结果"; };
 
   // ---------- 总览 ----------
   function renderOverview() {
@@ -396,19 +394,19 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     renderDailyAnalysis();
     $("#tasks").innerHTML = TASKS.map((k, i) => {
       const rows = report(k.mode, k.D, k.win).filter(r => r.st.kind === "st" && r.acc != null);
-      const v = !PV.snapshot(k.mode,k.D,k.win) ? "暂无数据" : rows.length ? f1(nanmean(rows.map(r => r.acc))) + "%" : "无可用评分";
+      const snap = PV.snapshot(k.mode, k.D, k.win);
+      const v = !snap ? "缺失" : rows.length ? f1(nanmean(rows.map(r => r.acc))) + "%" : "无可用评分";
       const cur = S.mode === k.mode && S.D === k.D && (k.mode === "ultra" || S.win === k.win);
       return `<button type="button" class="task" data-i="${i}" aria-current="${cur}"><span class="k">${k.name}</span><span class="v">${v}</span>
-        <span class="d">起报 ${fmtD(k.D)}${k.mode === "short" ? ` · 窗口 D+${k.win}` : ""} · ${rows.length ? "场站平均准确率" : PV.snapshot(k.mode,k.D,k.win) ? "查看已有分析数据" : "尚无对应快照"}</span></button>`;
+        <span class="d">${snap ? `${rows.length ? "场站平均准确率" : snap.rows.length ? "有预测曲线，暂无评分" : "没有可用站点，原因见下方提示"} · 生成于 ${madeAt(snap)}` : whyMissing(k.mode, k.D, k.win)}</span></button>`;
     }).join("");
     $$(".task").forEach(b => b.addEventListener("click", () => { const k = TASKS[+b.dataset.i]; Object.assign(S, { mode: k.mode, D: k.D, win: k.win }); render(); }));
 
     const all = rep(), vis = filt(all);
     const note = $("#ov-note");
-    const messages = [...(PV.raw.failures || []), ...(PV.snapshot(S.mode, S.D, S.win)?.errors || [])];
+    const messages = [...(PV.raw.notes || []), ...(PV.snapshot(S.mode, S.D, S.win)?.errors || [])];
     if (analytics().legacy && all.length) messages.push("旧口径快照：请重跑数据分析；不参与共同样本比较和7日分析");
-    if (!all.length) messages.push("当前类型、日期和窗口没有可用分析快照。");
-    else if (all.some(r => !r.hasTruth)) messages.push("部分站点的评估窗口没有功率真值，准确率留空；已有预测仍可查看。");
+    if (all.some(r => !r.hasTruth)) messages.push("部分站点的评估窗口没有功率真值，准确率留空；已有预测仍可查看。");
     else if (all.some(r => r.truthCount < r.grid.length)) messages.push("部分站点真值不完整，指标仅使用有效配对样本。");
     note.hidden = !messages.length;
     note.textContent = messages.join("；");
@@ -416,7 +414,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     const st = vis.filter(r => r.st.kind === "st" && r.acc != null), prov = vis.find(r => r.st.kind === "prov");
     const capW = st.length ? st.reduce((s, r) => s + r.acc * r.st.cap, 0) / st.reduce((s, r) => s + r.st.cap, 0) : null;
     const worst = st.slice().sort((a, b) => a.acc - b.acc)[0];
-    const metricName = S.mode === "short" ? (S.win === 4 ? "南网中期准确率（短期公式）" : "南网短期准确率") : "南网超短期准确率";
+    const metricName = metricLabel();
     $("#kpis").innerHTML = [
       ["场站平均 " + metricName, st.length ? `${nanmean(st.map(r => r.acc)).toFixed(1)}<small>%</small>` : "—", st.length ? `容量加权 ${f1(capW)}% · ${alias(METRIC[S.mode].st)}` : "没有可打分的场站"],
       ["省级 " + metricName, prov && prov.acc != null ? `${prov.acc.toFixed(1)}<small>%</small>` : "—", prov ? `${alias(prov.metric)} · 容量 ${f1(prov.st.cap)} MW` : "当前筛选无省级数据"],
@@ -490,33 +488,85 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
   }
 
   // ---------- 单站曲线 ----------
-  const ROWS = [{ row: "GHI", unit: "W/m²", note: "辐照度：左边历史，右边未来；红色为预测，蓝色为真值" },
-                { row: "TEMP", unit: "°C", note: "温度：没有真值，只看预测" },
-                { row: "Power", unit: "MW", note: "功率：左边三条历史功率，右边全部模型对真值" }];
-  function lineStyleFor(l, r) {
-    if (l.role === "truth" || l.role === "truth-in" || l.role === "obs") return { color: tok("--truth"), width: 1.8, z: 3 };
-    if (l.role === "pred") return { color: tok("--metric"), width: 1.6 };
-    if (l.role === "model") return { color: modelColor(l.name, r), width: l.name === r.metric ? 2 : 1.3, dash: l.name !== r.metric && r.models.indexOf(l.name) === r.models.length - 1, name: alias(l.name) + (l.name === r.metric ? "（打分）" : "") };
-    if (l.role === "line2") return { color: tok("--c1"), dash: true };
-    return { color: tok("--c2") };
+  // report.json 里有哪些图、哪些线就画哪些；Power 固定放最后。表里没有的图名只是没有单位。
+  const ROW_INFO = new Map([
+    ["GHI", { unit: "W/m²", note: "辐照度：左边历史，右边预测", ymin: 0 }],
+    ["TEMP", { unit: "°C", note: "温度：左边历史，右边预测" }],
+    ["Power", { unit: "MW", note: "功率：左边历史功率，右边全部模型对真值", ymin: 0 }],
+  ]);
+  const OTHER_ROW = { unit: "", note: "左边历史，右边预测" };
+  function rowsOf(ss) {
+    const names = [...new Set([...Object.keys(ss.hist), ...Object.keys(ss.future)])];
+    names.sort((a, b) => (a === "Power") - (b === "Power"));
+    return names.map(row => ({ row, ...(ROW_INFO.get(row) || OTHER_ROW) }));
+  }
+  const baseName = n => n.replace(/_predict$/, "");
+  // 回测重推（backtest）：原线 variant=online，回测线 variant=backtest（同色虚线）；回测模型线按气象源组配色。
+  const BT_ENSEMBLE = "observe_power_predict_update";
+  const BT_COLORS = ["#6a3d9a", "#b15928", "#1b9e77", "#e7298a", "#66a61e", "#a6761d", "#1f78b4"];
+  const btColor = i => i <= 0 ? tok("--ink") : BT_COLORS[(i - 1) % BT_COLORS.length];
+  const btLinesOf = ss => ["hist", "future"].flatMap(side => Object.values(ss[side] || {}).flat()).filter(l => l.variant === "backtest");
+  const btGroupsOf = ss => [...new Set(btLinesOf(ss).filter(l => l.group).map(l => l.group))];
+  const btName = (l, base) => l.variant === "backtest" ? `${base} (backtest${l.group ? " @" + l.group : ""})` : l.variant === "online" ? `${base} (online)` : base;
+  const btModelOn = (m, metric) => S.bt.models ? S.bt.models.has(m) : (m === metric || m === BT_ENSEMBLE);
+  const btKeep = (l, metric) => l.variant !== "backtest" || (l.group ? !S.bt.groupsOff.has(l.group) && btModelOn(l.name, metric) : S.bt.input);
+  // 气象图：同一字段左右同色，同一张图里每条线颜色不同。
+  function fieldStyle(l, ss, row) {
+    const fields = [...new Set([...(ss.hist[row] || []), ...(ss.future[row] || [])].map(x => baseName(x.name)))];
+    const i = fields.indexOf(baseName(l.name));
+    const style = i === 0 ? { color: tok("--metric"), width: 2, z: 3 } : paletteStyle(i - 1);
+    return l.variant === "backtest" ? { ...style, dash: true, width: 1.4, z: 2 } : style;
+  }
+  function powerStyle(l, r, ss) {
+    if (l.variant === "backtest" && l.group) {
+      const scored = l.name === r.metric;
+      return { color: btColor(btGroupsOf(ss).indexOf(l.group)), width: scored ? 1.8 : 1.2, dash: true, z: 2, name: alias(l.name) };
+    }
+    if (l.role === "truth" || l.role === "obs") return { color: tok("--truth"), width: 1.8, z: 3, ...(l.variant === "backtest" ? { dash: true } : {}) };
+    if (l.role === "model") {
+      const scored = l.name === r.metric;
+      return { ...modelStyle(l.name, r.metric), width: scored ? 2 : 1.3, name: alias(l.name) + (scored ? "（打分）" : "") };
+    }
+    const base = ss.hist.Power.filter(x => x.role !== "obs" && x.variant !== "backtest"), i = base.findIndex(x => x.name === l.name);
+    return { ...paletteStyle(i < 0 ? base.length : i), ...(l.variant === "backtest" ? { dash: true } : {}) };
+  }
+  // 回测开关：输入线（气象 / 历史功率）一键开关；组、模型两个方向勾选。缺省只显示打分模型和集成列。
+  function renderBacktestControls(r, ss) {
+    const el = $("#st-bt"), lines = btLinesOf(ss), groups = btGroupsOf(ss);
+    const models = [...new Set(lines.filter(l => l.group).map(l => l.name))].sort((a, b) => (b === r.metric) - (a === r.metric) || (b === BT_ENSEMBLE) - (a === BT_ENSEMBLE));
+    el.hidden = !lines.length;
+    if (!lines.length) { el.innerHTML = ""; return; }
+    const box = (attr, val, on, label, color) => `<label><input type="checkbox" ${attr}="${esc(val)}"${on ? " checked" : ""}>${color ? `<span class="sw" style="color:${color}"></span>` : ""}${esc(label)}</label>`;
+    el.innerHTML = `<span class="bt-k">回测 backtest（虚线）：</span>${box("data-bt-input", "1", S.bt.input, "输入线")}`
+      + (groups.length ? `<span class="bt-k">组</span>${groups.map((g, i) => box("data-bt-group", g, !S.bt.groupsOff.has(g), g, btColor(i))).join("")}` : "")
+      + (models.length ? `<span class="bt-k">模型</span>${models.map(m => box("data-bt-model", m, btModelOn(m, r.metric), alias(m) + (m === r.metric ? "（打分）" : ""))).join("")}` : "");
+    el.querySelectorAll("input").forEach(cb => cb.addEventListener("change", () => {
+      if (cb.dataset.btInput) S.bt.input = cb.checked;
+      else if (cb.dataset.btGroup != null) { cb.checked ? S.bt.groupsOff.delete(cb.dataset.btGroup) : S.bt.groupsOff.add(cb.dataset.btGroup); }
+      else {
+        S.bt.models = S.bt.models || new Set(models.filter(m => btModelOn(m, r.metric)));
+        cb.checked ? S.bt.models.add(cb.dataset.btModel) : S.bt.models.delete(cb.dataset.btModel);
+      }
+      render();
+    }));
   }
   function renderStation() {
     const all = rep(), vis = filt(all);
-    if (!vis.length) { $("#st-sel").innerHTML = ""; $("#st-models").innerHTML = ""; $("#st-status").innerHTML = ""; $("#st-rows").innerHTML = `<div class="card empty">没有符合筛选条件的站点</div>`; return; }
+    if (!vis.length) { $("#st-sel").innerHTML = ""; $("#st-models").innerHTML = ""; $("#st-status").innerHTML = ""; $("#st-bt").hidden = true; $("#st-rows").innerHTML = `<div class="card empty">没有符合筛选条件的站点</div>`; return; }
     if (!vis.find(r => r.st.id === S.station)) S.station = vis[0].st.id;
     const r = all.find(x => x.st.id === S.station);
     $("#st-sel").innerHTML = vis.map(x => `<option value="${esc(x.st.id)}">${esc(nm(x.st))} · ${x.st.cap} MW · ${f1(x.acc)}%</option>`).join("");
     $("#st-sel").value = S.station;
     $("#st-status").innerHTML = `<span class="chips"><span class="chip ${r.status[0]}">${esc(r.status[1])}</span>${r.flags.map(f => `<span class="chip warn">${esc(f)}</span>`).join("")}</span>`;
     $("#st-models").innerHTML = r.models.map(m => { const o = r.by[m];
-      return `<span class="mstat"><span class="sw" style="background:${modelColor(m, r)}"></span>${esc(alias(m))}${m === r.metric ? "（打分）" : ""}<b>${f1(o.acc)}%</b><span>${metricLabel()} · 有效 ${o.n ?? "—"}/${r.grid.length}</span></span>`; }).join("");
-    const box = $("#st-rows");
+      return `<span class="mstat"><span class="sw" style="background:${modelColor(m, r.metric)}"></span>${esc(alias(m))}${m === r.metric ? "（打分）" : ""}<b>${f1(o.acc)}%</b><span>${metricLabel()} · 有效 ${o.n ?? "—"}/${r.grid.length}</span></span>`; }).join("");
+    const box = $("#st-rows"), ss = stationSeries(S.mode, S.D, r.st, S.win), ROWS = rowsOf(ss), byId = id => document.getElementById(id);
+    renderBacktestControls(r, ss);
     const extraTitle = S.mode === "short" ? [metricLabel(), "左：各模型各自有效样本的准确率；公平比较请查看模型对比页。右：分小时准确率"] : ["提前量", "左：各模型 lead 1–16 的南网超短期准确率；右：同一时刻不同提前量的预测对比"];
-    box.innerHTML = ROWS.map(x => `<div class="card"><div class="rowhead"><h3>${x.row}</h3><span>${x.note}</span></div>
-        <div class="grid2"><div class="ch" id="h-${x.row}"></div><div class="ch" id="f-${x.row}"></div></div></div>`).join("")
+    box.innerHTML = ROWS.map(x => `<div class="card"><div class="rowhead"><h3>${esc(x.row)}</h3><span>${x.note}。点图例可以关掉某条线</span></div>
+        <div class="grid2"><div class="ch" id="h-${esc(x.row)}"></div><div class="ch" id="f-${esc(x.row)}"></div></div></div>`).join("")
       + `<div class="card"><div class="rowhead"><h3>${extraTitle[0]}</h3><span>${extraTitle[1]}</span></div><div class="grid2"><div class="ch" id="x-1"></div><div class="ch" id="x-2"></div></div></div>`;
     if (!window.echarts) return;
-    const ss = stationSeries(S.mode, S.D, r.st, S.win);
     const futAreas = S.mode === "short"
       ? [1, 4].map(w => ({ from: S.D + w * DAY, to: S.D + (w + 1) * DAY - Q, label: `D+${w}`, strong: w === S.win }))
       : [{ from: ultraWin(S.D)[0], to: ultraWin(S.D)[1], label: `起报 ${fmtHM(ultraWin(S.D)[0])}–${fmtHM(ultraWin(S.D)[1])}` }];
@@ -525,9 +575,14 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     const truthEnd = truthTimes.reduce((latest, t) => latest == null || t > latest ? t : latest, null);
     const futLines = truthEnd != null && truthEnd >= fMin && truthEnd < fMax ? [{at: truthEnd, label: "此站真值末点"}] : [];
     for (const x of ROWS) {
-      const mkLines = arr => arr.map(l => { const s = lineStyleFor(l, r); return { name: s.name || l.name, data: l.data, color: s.color, width: s.width, dash: s.dash, z: s.z }; });
-      lineChart($(`#h-${x.row}`), { lines: mkLines(ss.hist[x.row]), unit: x.unit, min: ss.hist[x.row].flatMap(l => l.data.map(p => p[0])).reduce((a, b) => Math.min(a, b), ss.Ih - DAY), max: ss.Ih, group: "hist", ymin: x.row === "TEMP" ? "dataMin" : 0 });
-      lineChart($(`#f-${x.row}`), { lines: mkLines(ss.future[x.row]), unit: x.unit, min: fMin, max: fMax, group: "future", marks: marks(futAreas, futLines), ymin: x.row === "TEMP" ? "dataMin" : 0 });
+      const hist = ss.hist[x.row] || [], future = ss.future[x.row] || [];
+      const styled = arr => arr.filter(l => btKeep(l, r.metric)).map(l => {
+        const style = x.row === "Power" ? powerStyle(l, r, ss) : fieldStyle(l, ss, x.row);
+        return { data: l.data, ...style, name: btName(l, style.name || l.name) };
+      });
+      const histMin = hist.flatMap(l => l.data.map(p => p[0])).reduce((a, b) => Math.min(a, b), ss.Ih - DAY);
+      lineChart(byId(`h-${x.row}`), { lines: styled(hist), unit: x.unit, ymin: x.ymin, min: histMin, max: ss.Ih, group: "hist" });
+      lineChart(byId(`f-${x.row}`), { lines: styled(future), legendName: n => n.replace("_predict", ""), unit: x.unit, ymin: x.ymin, min: fMin, max: fMax, group: "future", marks: marks(futAreas, futLines) });
     }
     echarts.connect("hist"); echarts.connect("future");
     if (S.mode === "short") {
@@ -536,7 +591,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
         tooltip:Object.assign(tipBase(),{trigger:"axis"}),
         xAxis:Object.assign(ax(),{type:"value",name:"南网准确率 %",scale:true}),
         yAxis:Object.assign(ax(),{type:"category",data:scores.map(x=>alias(x.m))}),
-        series:[{type:"bar",data:scores.map(x=>({value:x.acc,itemStyle:{color:modelColor(x.m,r)}}))}],
+        series:[{type:"bar",data:scores.map(x=>({value:x.acc,itemStyle:{color:modelColor(x.m,r.metric)}}))}],
         graphic:scores.length?[]:noData()});
       mk($("#x-2")).setOption({ animation: false, grid: { left: 44, right: 14, top: 20, bottom: 26 },
         tooltip: Object.assign(tipBase(), { trigger: "axis", formatter: ps => `${ps[0].name} 时<br>南网短期准确率 <b>${f1(ps[0].value)}%</b>` }),
@@ -546,7 +601,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
         graphic: r.hourlyAcc?.some(v => v != null) ? [] : noData() });
     } else {
       const leadSeries = r.models.filter(m => r.by[m].leadAcc).map(m => ({ type: "line", name: alias(m), data: r.by[m].leadAcc.map(v => v == null ? null : +v.toFixed(2)),
-        symbolSize: 5, lineStyle: { color: modelColor(m, r), width: m === r.metric ? 2 : 1.3 }, itemStyle: { color: modelColor(m, r) } }));
+        symbolSize: 5, lineStyle: { color: modelColor(m, r.metric), width: m === r.metric ? 2 : 1.3 }, itemStyle: { color: modelColor(m, r.metric) } }));
       mk($("#x-1")).setOption({ animation: false, grid: { left: 44, right: 14, top: 40, bottom: 30 }, legend: legend(),
         tooltip: Object.assign(tipBase(), { trigger: "axis" }),
         xAxis: Object.assign(ax(), { type: "category", name: "lead", data: [...Array(16)].map((_, i) => String(i + 1)), splitLine: { show: false } }),
@@ -622,9 +677,9 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
       const series = [...new Set([...MODELS.ultra.st, ...MODELS.ultra.prov])].map(m => {
         const rows = vis.filter(r => r.by[m]?.leadAcc);
         if (!rows.length) return null;
-        return { type: "line", name: `${alias(m)}（${rows.length} 站）`, symbolSize: 5, data: [...Array(16)].map((_, k) => nanmean(rows.map(r => r.by[m].leadAcc[k]))) };
+        return { type: "line", color: modelColor(m, METRIC.ultra.st), name: `${alias(m)}（${rows.length} 站）`, symbolSize: 5, data: [...Array(16)].map((_, k) => nanmean(rows.map(r => r.by[m].leadAcc[k]))) };
       }).filter(Boolean);
-      mk($("#er-lead")).setOption({ animation: false, color: [tok("--metric"), tok("--c1"), tok("--c2"), tok("--c3")], grid: { left: 48, right: 16, top: 40, bottom: 30 }, legend: legend(),
+      mk($("#er-lead")).setOption({ animation: false, grid: { left: 48, right: 16, top: 40, bottom: 30 }, legend: legend(),
         tooltip: Object.assign(tipBase(), { trigger: "axis" }),
         xAxis: Object.assign(ax(), { type: "category", name: "lead", data: [...Array(16)].map((_, i) => String(i + 1)), splitLine: { show: false } }),
         yAxis: Object.assign(ax(), { type: "value", scale: true, name: "南网准确率 %" }), series, graphic: series.length ? [] : noData() });
@@ -651,7 +706,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     for (const w of wins) {
       const stMean = [], provV = [];
       for (const D of trendDates) {
-        const rows = report(S.mode, D, w).filter(r => keep.has(r.st.id));
+        const rows = PV.history(S.mode, D, w).filter(r => keep.has(r.st.id));
         const st = rows.filter(r => r.st.kind === "st" && r.acc != null).map(r => r.acc);
         stMean.push(st.length ? +nanmean(st).toFixed(2) : null);
         const p = rows.find(r => r.st.kind === "prov"); provV.push(p && p.acc != null ? +p.acc.toFixed(2) : null);
@@ -661,7 +716,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
       lines.push({ name: "场站平均" + tag, data: stMean, color: tok(w === 4 ? "--c1" : "--accent"), width: 2 });
       lines.push({ name: "省级" + tag, data: provV, color: tok(w === 4 ? "--c2" : "--truth"), width: 1.5, dash: true });
     }
-    $("#tr-hint").textContent = (S.mode === "short" ? "D+1 和 D+4 两个窗口分开画；" : "") + "阴影是当前窗口下场站最低与最高准确率的范围。横轴为起报日，空点表示缺少快照、真值或有效打分。各日采用该快照指定的打分模型。";
+    $("#tr-hint").textContent = (S.mode === "short" ? "D+1 和 D+4 两个窗口分开画；" : "") + "阴影是当前窗口下场站最低与最高准确率的范围。横轴为起报日，截至所选当天，最多 14 天；空点表示缺少快照、真值或有效打分。各日采用该快照指定的打分模型。";
     const xs = trendDates.map(fmtD);
     mk($("#tr-line")).setOption({ animation: false, grid: { left: 48, right: 16, top: 40, bottom: 30 }, legend: legend(),
       tooltip: Object.assign(tipBase(), { trigger: "axis", formatter: ps => `${ps[0].name}` + ps.filter(p => !p.seriesName.startsWith("_")).map(p => `<br>${p.marker}${esc(p.seriesName)}：${f1(p.value)}`).join("") }),
@@ -676,7 +731,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     charts[charts.length - 1].setOption({ legend: { data: lines.map(l => l.name) } });
     const vis = STN.filter(st => keep.has(st.id));
     const data = [];
-    vis.forEach((st, y) => trendDates.forEach((D, x) => { const r = report(S.mode, D, S.win).find(q => q.st.id === st.id); if (r && r.acc != null) data.push([x, y, +r.acc.toFixed(2)]); }));
+    vis.forEach((st, y) => trendDates.forEach((D, x) => { const r = PV.history(S.mode, D, S.win).find(q => q.st.id === st.id); if (r && r.acc != null) data.push([x, y, +r.acc.toFixed(2)]); }));
     const vals = data.map(d => d[2]);
     const el = $("#tr-heat"); el.style.height = Math.max(220, 60 + vis.length * 28) + "px";
     heat(el, { xs, ys: vis.map(nm), data, min: vals.length ? Math.floor(Math.min(...vals)) : 70, max: 100, colors: goodScale(), unit: "%", vtext: ["准确率高", "低"] });
@@ -686,7 +741,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
   function renderHealth() {
     const keep = ids(), rows = health(S.D, S.mode, S.win).filter(h => keep.has(h.st.id));
     $("#hl-hint").textContent = `评估日 ${fmtD(S.eval)}，当前起报日 ${fmtD(S.D)}。按实际读取结果检查输入与评估窗口数据；另一类型按同一起报日查找。`;
-    const heads = ["站点", "input（ds_trajectory_input）", "短期预测", "超短期预测", "功率真值（宽表）", "GHI 真值（covariate-real）"];
+    const heads = ["站点", "input（ds_trajectory_input）", "短期预测", "超短期预测", "功率真值（宽表）"];
     $("#hl-tbl").innerHTML = `<thead><tr>${heads.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(h =>
       `<tr data-id="${esc(h.st.id)}"><td><div class="id">${esc(nm(h.st))}</div><div class="kind">${esc(h.st.id)}</div></td>${h.items.map(([c, t]) => `<td><span class="chip ${c}">${esc(t)}</span></td>`).join("")}</tr>`).join("")}</tbody>`;
     $$("#hl-tbl tbody tr").forEach(tr => tr.addEventListener("click", () => { S.station = tr.dataset.id; location.hash = "station"; }));
@@ -705,13 +760,13 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
     syncControls();
     const missing = !PV.snapshot(S.mode,S.D,S.win);
     $("#snapshot-empty").hidden = !missing;
-    $("#snapshot-empty").textContent = `暂无数据：起报日 ${new Date(S.D).toISOString().slice(0,10)} 的${S.mode === "ultra" ? "超短期" : S.win === 4 ? "中期 D+4" : "短期 D+1"}尚无快照。日期保持不变，可切换其他类型。`;
+    $("#snapshot-empty").textContent = `缺失：起报日 ${fmtISO(S.D)} 的${S.mode === "ultra" ? "超短期" : S.win === 4 ? "中期 D+4" : "短期 D+1"}，${whyMissing(S.mode, S.D, S.win)}。可切换其他类型。`;
     TABS.forEach(t => { $("#tab-" + t).hidden = t !== S.tab; });
     ({ overview: renderOverview, station: renderStation, models: renderModels, errors: renderErrors, trend: renderTrend, health: renderHealth })[S.tab]();
     if (!window.echarts) $$(".ch").forEach(el => { el.innerHTML = `<div class="empty">内嵌图表库未能加载，请重新生成报告。</div>`; });
   }
   const h0 = location.hash.slice(1); if (TABS.includes(h0)) S.tab = h0;
-  try { const m = window.matchMedia("(prefers-color-scheme: dark)"); m.addEventListener("change", render); } catch (e) {}
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
   new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   render();
 })();

@@ -35,7 +35,7 @@ def panel(row, side, lines):
     return PanelData(Panel(row, side, ()), lines)
 
 
-def generate(root):
+def generate(root, issue_date='2026-11-07'):
     for days in range(13, 1, -1):
         D = T - pd.Timedelta(days=days)
         for mode, offset in [('short', 1), ('short', 4), ('ultra', 1)]:
@@ -73,15 +73,11 @@ def generate(root):
                     else:
                         models[name] = pd.Series(pred,index=future)
                         if n == 1: models[name].iloc[65:72] = np.nan
-                gt = pd.Series(base*950,index=future)
-                gt.loc[gt.index >= T-pd.Timedelta(days=1)] = np.nan
                 gp = pd.Series(base*990+15*(base>0),index=future)
                 temp = pd.Series(21+7*solar(future,0),index=future)
                 panels = [
-                    panel('GHI','hist',[Line('general_GHI',pd.Series(history*960,index=hist),'line'),
-                                       Line('GHI_real',pd.Series(history*920,index=hist),'truth')]),
-                    panel('GHI','future',[Line('general_GHI_predict',gp if n!=4 else EMPTY,'pred'),
-                                         Line('GHI_real_future',gt if n!=4 else EMPTY,'truth')]),
+                    panel('GHI','hist',[Line('general_GHI',pd.Series(history*960,index=hist),'line')]),
+                    panel('GHI','future',[Line('general_GHI_predict',gp if n!=4 else EMPTY,'pred')]),
                     panel('TEMP','hist',[Line('general_TEMP',pd.Series(21+history*7,index=hist),'line')]),
                     panel('TEMP','future',[Line('general_TEMP_predict',temp,'pred')]),
                     panel('Power','hist',[Line('observe_power_repaired',pd.Series(history*cap,index=hist),'line'),
@@ -97,10 +93,9 @@ def generate(root):
             if mode=='short': target /= f'D+{offset}'
             coverage = issue_coverage(D,[r['st'] for r in records],matrices,'02:15','19:45') if mode=='ultra' else None
             write_snapshot(target/'report.json',mode,D,offset,records,series,ARGS,coverage=coverage)
-    return build_report(root,'2026-11-13',area='MOCK 模拟数据 · 非真实业务结果',failures=[
+    return build_report(root,issue_date,today='2026-11-13',area='MOCK 模拟数据 · 非真实业务结果',notes=[
         '演示网页：全部曲线、容量、坐标和评分均为模拟数据，仅供查看页面效果。',
-        '起报日切换演示：11-10 仅有短期 D+1，中期和超短期未跑；11-07 三种类型均有快照。',
-        '缺失场景：1002 曲线缺点；1004 无功率真值；1005 缺容量及未来 GHI；1006 缺打分模型。'])
+        '缺失场景：1002 曲线缺点；1004 无功率真值；1005 缺容量及 GHI 预测；1006 缺打分模型。'])
 
 
 if __name__ == '__main__':

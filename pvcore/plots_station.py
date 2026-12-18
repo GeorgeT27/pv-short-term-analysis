@@ -10,14 +10,13 @@ import os
 import numpy as np
 import pandas as pd
 
-from .panels import row_names
+from .panel_data import BACKTEST, png_visible
+from .panels import MAIN_COLOR, line_color, row_names
 from .plotting import _cn_font, fmt_time_axis
 
 STEP = pd.Timedelta(minutes=15)
 TRUTH_COLOR = "#1f77b4"
-METRIC_COLOR = "#d62728"
 BAND_COLOR = "#ff7f0e"
-CYCLE = ("#ff7f0e", "#2ca02c", "#9467bd", "#8c564b", "#e377c2", "#17becf", "#bcbd22", "#7f7f7f")
 
 
 def _on_grid(s: pd.Series, t0, t1) -> pd.Series:
@@ -44,22 +43,26 @@ def _draw(ax, pdata, x_range, bands, tick_hours):
         x_range = (min(i.min() for i in idx), max(i.max() for i in idx))
     for b0, b1 in bands:
         ax.axvspan(pd.Timestamp(b0), pd.Timestamp(b1), color=BAND_COLOR, alpha=0.12, lw=0, zorder=0)
-    k = 0
-    for l in pdata.lines:
+    k, seen = 0, {}
+    for l in (l for l in pdata.lines if png_visible(l)):
         if l.color:
             color = l.color
+        elif l.variant == BACKTEST and l.label in seen:      # 回测线与同名原线同色、虚线
+            color = seen[l.label]
         elif l.role == "truth":
             color = TRUTH_COLOR
         elif l.role in ("metric_model", "pred"):
-            color = METRIC_COLOR
+            color = MAIN_COLOR
         else:
-            color, k = CYCLE[k % len(CYCLE)], k + 1
+            color, k = line_color(k), k + 1
+        if l.variant != BACKTEST:
+            seen.setdefault(l.label, color)
         lw = 1.5 if l.role in ("truth", "metric_model", "pred") else 1.1
         if not _has(l.series):
-            ax.plot([], [], color=color, ls=l.ls, lw=lw, label=f"{l.label} (no data)")
+            ax.plot([], [], color=color, ls=l.ls, lw=lw, label=f"{l.display} (no data)")
             continue
         g = _on_grid(l.series, *x_range)
-        ax.plot(g.index, g.to_numpy(float), color=color, ls=l.ls, lw=lw, label=l.label)
+        ax.plot(g.index, g.to_numpy(float), color=color, ls=l.ls, lw=lw, label=l.display)
     ax.set_xlim(pd.Timestamp(x_range[0]), pd.Timestamp(x_range[1]))
     ax.set_title(title, fontsize=12, fontweight="bold")
     ax.legend(loc="upper right", fontsize=8)

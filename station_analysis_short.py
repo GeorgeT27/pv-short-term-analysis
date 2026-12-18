@@ -4,9 +4,9 @@
 数据：
   --input           线上 ds_trajectory_input（原始气象格点字段，读入后按 pvcore/weather_aggregation_rules_v2_1 聚合出 general_*）
   --predict         ds 预测，场站一份、省级一份（目录或文件），模型列可以不同
-  --covariate-real  旧格式 input（GHI_real_future），GHI 未来窗口的真值；可多份
   --hist-root       南网宽表根目录，功率真值读最新日期文件夹（--truth-date 可覆盖）
-每站一张图，行列由 pvcore/panels.py 配置决定（缺省 GHI / TEMP / Power × 历史 / 未来）。
+  --backtest-root   可选：backtest_infer.py 的输出目录。有就在每张图上加回测线（原线标 online，回测线同色虚线），只画不打分
+每站一张图，画哪些字段由 --plot-fields 决定（缺省 GHI / TEMP / Power × 历史 / 未来）。
 数据缺失只降级（断线 / no data / 跳过该站）；只有 --input 整份读不到才退出码 1。
 """
 from __future__ import annotations
@@ -17,11 +17,13 @@ import sys
 
 import pandas as pd
 
-from pvcore.covariate_real import load_covariate_real
+from pvcore.backtest import load_short_backtest
 from pvcore.history_raw import load_power_truth
 from pvcore.input_table import load_input
+from pvcore.panels import DEFAULT_PANELS, panels_arg, warn_missing
 from pvcore.predict_ds import load_short_predictions
 from pvcore.short_analysis import WINDOW_OFFSETS, ShortContext, compute_windows, run_window, stations_of
+from pvcore.weather_aggregation import configure, output_fields
 
 
 def _windows(spec: str) -> list[str]:
@@ -39,7 +41,8 @@ def main():
     ap.add_argument("--metric-model-station", default=None, help="场站打分模型列")
     ap.add_argument("--metric-model-prov", default=None, help="省级伪站（站名含 province）打分模型列")
     ap.add_argument("--pred-models", default=None, help="逗号分隔，只画这些模型列（缺省全部）")
-    ap.add_argument("--covariate-real", nargs="*", default=[], help="旧格式 input（GHI_real_future），可多份")
+    ap.add_argument("--plot-fields", type=panels_arg, default=DEFAULT_PANELS,
+                    help="每张图画哪些 input 字段，如 'GHI = general_GHI, EC_JTKRD7RO_GHI; TEMP = general_TEMP'（预测列自动加 _predict）")
     ap.add_argument("--hist-root", default=None, help="南网宽表根目录（含 YYYY-MM-DD 文件夹那层）")
     ap.add_argument("--truth-date", default=None, help="真值读哪个日期文件夹；缺省最新")
     ap.add_argument("--hist-area-id", default=None, help="区域宽表取哪个 AREAID（文件里只有一个时自动选）")
@@ -56,7 +59,11 @@ def main():
     ap.add_argument("--no-plots", action="store_true")
     ap.add_argument("--no-station-plots", action="store_true")
     ap.add_argument("--no-fleet", action="store_true")
+    ap.add_argument("--backtest-root", default=None, help="回测重推产物目录（backtest_infer.py --out）；缺省不画回测线")
+    ap.add_argument("--weather-rules", default=None, help="聚合规则文件路径（含 RULES），缺省用 pvcore 自带的 v2_1")
+    ap.add_argument("--weather-engine", default=None, help="聚合引擎文件路径（含 aggregate_features），缺省用 pvcore 自带的")
     args = ap.parse_args()
+    configure(args.weather_rules, args.weather_engine)
 
     inp = load_input(args.input)
     if inp is None or inp.empty or "station" not in inp.columns:
@@ -64,10 +71,15 @@ def main():
         sys.exit(1)
     D = (pd.Timestamp(args.date) if args.date else inp["timestamp_win"].min()).normalize()
     print(f"[short] 起报日 {D:%Y-%m-%d}, windows {args.windows}")
+    warn_missing(args.plot_fields, inp.columns, inp.columns, output_fields())
     pred_models = [m.strip() for m in args.pred_models.split(",")] if args.pred_models else None
     preds = load_short_predictions(args.predict, D, pred_models)
-    cov = load_covariate_real(args.covariate_real)
-    ctx = ShortContext(inp, preds, cov, {}, D, args)
+    ctx = ShortContext(inp, preds, {}, D, args, args.plot_fields)
+    if args.backtest_root:
+        try:
+            ctx.backtest = load_short_backtest(args.backtest_root, D, pred_models)
+        except Exception as e:                               # noqa: BLE001 —— 回测部分出错只告警
+            print(f"  [warn] [backtest] 读回测产物失败 ({type(e).__name__}: {e}) -> 不画回测线")
     ctx.truth = load_power_truth(args.hist_root, stations_of(ctx), D, D + pd.Timedelta(days=5) - pd.Timedelta(minutes=15), args.hist_tjlx,
                                  area_id=args.hist_area_id, truth_date=args.truth_date)
     root = os.path.join(args.out_dir, f"{D:%Y%m%d}")

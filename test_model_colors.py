@@ -24,14 +24,14 @@ def test_many_models_have_distinct_stable_chart_colors(tmp_path):
         row,ss=station_record('short',D,1,sid,panels,inp,'M00',args)
         rows.append(row);series[sid]=ss
     write_snapshot(tmp_path/'short/20261108/D+1/report.json','short',D,1,rows,series,args)
-    html=build_report(tmp_path,'2026-11-10')
+    html=build_report(tmp_path,'2026-11-08')
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=executable,headless=True)
         page=browser.new_page(offline=True)
         errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(html.as_uri()+'#station')
         def colors():
-            return page.locator('#f-Power').evaluate('(el)=>Object.fromEntries(echarts.getInstanceByDom(el).getOption().series.map(s=>[s.name,s.lineStyle.color]))')
+            return page.locator('#f-Power').evaluate('(el)=>Object.fromEntries(echarts.getInstanceByDom(el).getOption().series.filter(s=>s.name!=="_marks").map(s=>[s.name,s.lineStyle.color]))')
         first=colors()
         assert len(set(first.values()))==31 # 30 models plus truth
         page.locator('#st-sel').select_option('B')

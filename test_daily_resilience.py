@@ -83,9 +83,12 @@ def daily_outputs(tmp_path_factory):
     pngs = list(OUT.rglob('*.png'))
     assert len(pngs) >= 8
     print(json.dumps({'snapshots':len(snaps),'pngs':len(pngs),'csvs':len(list(OUT.rglob('*.csv'))),
-                      'html':str(next(OUT.glob('*.html')))},ensure_ascii=False))
+                      },ensure_ascii=False))
+    assert not list(OUT.glob('*.html'))      # 每日任务只更新 short/ 与 ultra/
     # Keep reproducible browser stress variants apart from the report outputs.
     from pvcore.html_report import build_report
+    for day in ['2026-11-13','2026-11-16','2026-11-17']:
+        build_report(OUT,day,today='2026-11-18')
     source = json.loads((OUT/'short/20261116/D+1/report.json').read_text())
     for scenario in ['empty','broken_station','missing_panels','missing_model']:
         d = json.loads(json.dumps(source))
@@ -100,12 +103,17 @@ def daily_outputs(tmp_path_factory):
         folder = BASE/scenario
         p = folder/'short/20261116/D+1/report.json'; p.parent.mkdir(parents=True,exist_ok=True)
         p.write_text(json.dumps(d))
-        build_report(folder,'2026-11-18')
+        build_report(folder,'2026-11-16',today='2026-11-18')
     return BASE
 
 
 def test_daily_pipeline(daily_outputs):
-    assert (daily_outputs / "out" / "广西光伏预测日报_20261118.html").is_file()
+    from test_html_report import payload_of
+    got = {}
+    for day in ('20261113', '20261116', '20261117'):
+        data = payload_of(daily_outputs / 'out' / f'广西光伏预测_起报{day}.html')
+        got[day] = {(r['mode'], r['win']) for r in data['reports']}
+    assert got == {'20261113': {('short', 1), ('short', 4)}, '20261116': {('short', 1)}, '20261117': {('ultra', 1)}}
 
 
 def test_offline_browser(daily_outputs):
@@ -125,13 +133,10 @@ def test_offline_browser(daily_outputs):
         page.on('console', lambda msg: errors.append(msg.text) if msg.type=='error' else None)
         page.on('request',lambda req: requests.append(req.url) if req.url.startswith(('http:','https:')) else None)
         for scenario in ['out','empty','broken_station','missing_panels','missing_model']:
-            page.goto(next((BASE/scenario).glob('*.html')).as_uri(),wait_until='domcontentloaded')
-            for mode in ['short','medium','ultra']:
-                page.locator('#mode').select_option(mode)
-                dates=page.locator('#date option').evaluate_all('(els)=>els.map(e=>e.value)') or [None]
-                for date in dates:
-                    if date: page.locator('#date').select_option(date)
-                    for win in [None]:
+            for html in sorted((BASE/scenario).glob('*.html')):
+                page.goto(html.as_uri(),wait_until='domcontentloaded')
+                for mode in ['short','medium','ultra']:
+                        page.locator('#mode').select_option(mode)
                         for tab in ['overview','station','models','errors','trend','health']:
                             page.locator(f'nav.tabs a[href="#{tab}"]').click()
                             page.locator(f'#tab-{tab}').wait_for(state='visible')
@@ -151,7 +156,7 @@ def test_offline_browser(daily_outputs):
                             checks+=1
                         page.locator('#q').fill('')
             assert not errors, (scenario,errors)
-        page.goto(next((BASE/'out').glob('*.html')).as_uri()+'#station',wait_until='domcontentloaded')
+        page.goto((BASE/'out/广西光伏预测_起报20261117.html').as_uri()+'#station',wait_until='domcontentloaded')
         page.locator('#st-rows canvas').first.wait_for()
         option=page.locator('#f-Power').evaluate('(el)=>echarts.getInstanceByDom(el).getOption()')
         assert any(any(point[1] is None for point in series['data']) for series in option['series'])
@@ -163,29 +168,28 @@ def test_offline_browser(daily_outputs):
         browser.close()
 
 
-@pytest.mark.parametrize("issue,expected_count,failed_task", [("2026-11-16",3,"short-new"),("2026-11-13",2,"short-refresh")])
-def test_daily_failure_excludes_stale_snapshot(daily_outputs, tmp_path, issue, expected_count, failed_task):
-    """A failed task must exclude every window it owns, preserving unrelated snapshots."""
+@pytest.mark.parametrize("issue,failed_task", [("2026-11-16","short-new"),("2026-11-13","short-refresh")])
+def test_daily_failure_reports_it_and_keeps_existing_results(daily_outputs, tmp_path, issue, failed_task):
+    """One failed task: exit 1, name it in the summary, leave its folder alone and still run the others."""
     import shutil
     root = Path(__file__).resolve().parent
     shutil.copytree(daily_outputs / 'train', tmp_path / 'train')
     shutil.copytree(daily_outputs / 'out', tmp_path / 'out')
     missing = tmp_path / f'train/ds_trajectory_input/area=province_guangxi_solar/predict_type=short/date={issue}'
     shutil.rmtree(missing)  # this test owns the temporary input copy
-    env = dict(os.environ, TRAIN_ROOT=str(tmp_path / 'train'), OUT=str(tmp_path / 'out'),
+    out = tmp_path / 'out'
+    before = {p: p.read_bytes() for p in out.rglob('report.json')}
+    env = dict(os.environ, TRAIN_ROOT=str(tmp_path / 'train'), OUT=str(out),
                HIST_ROOT=str(daily_outputs / 'truth'), PY=sys.executable, TODAY='2026-11-18',
                METRIC_MODEL_STATION_SHORT='M', METRIC_MODEL_PROV_SHORT='M',
                METRIC_MODEL_STATION_ULTRA='M', METRIC_MODEL_PROV_ULTRA='M',
                SHORT_EXTRA_ARGS='--no-plots', ULTRA_EXTRA_ARGS='--no-plots')
     result = subprocess.run(['bash', 'run_daily.sh'], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 1
-    from test_html_report import Assets
-    parser = Assets()
-    parser.feed((tmp_path / 'out/广西光伏预测日报_20261118.html').read_text())
-    payload = json.loads(''.join(parser.data))
-    assert len(payload['reports']) == expected_count
-    assert any(failed_task in message for message in payload['failures'])
-    assert all(r['mode'] != 'short' or r['D'] != int(pd.Timestamp(issue).value // 1_000_000) for r in payload['reports'])
+    assert f'FAIL  {failed_task}  {issue}' in result.stdout
+    for path, content in before.items():
+        stale = issue.replace('-', '') in path.parts
+        assert (path.read_bytes() == content) == stale, path      # generated_at 变了 = 重跑过
 
 
 def test_three_days_later_adds_d4_and_preserves_history(daily_outputs, tmp_path):
@@ -213,8 +217,4 @@ def test_three_days_later_adds_d4_and_preserves_history(daily_outputs, tmp_path)
             assert (out/path).read_bytes()!=content  # refreshed
         else:
             assert (out/path).read_bytes()==content  # history unchanged
-    from test_html_report import Assets
-    parser=Assets();parser.feed((out/'广西光伏预测日报_20261121.html').read_text())
-    payload=json.loads(''.join(parser.data))
-    assert len(payload['reports'])==7
     assert len(list(out.rglob('report.json')))==7

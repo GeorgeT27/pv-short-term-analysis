@@ -53,7 +53,7 @@ def test_missing_metric_keeps_comparison_model_but_no_score():
     D, panels, rows, a = fixture_data()
     row, _ = station_record("short", D, 1, "plant_test", panels, rows, "absent", a)
     assert row["acc"] is None and row["nrmse"] is None
-    assert row["best"] == "M" and row["by"]["M"]["acc"] is not None
+    assert row["by"]["M"]["acc"] is not None
 
 
 def test_no_truth_and_missing_capacity_never_fabricate_metrics():

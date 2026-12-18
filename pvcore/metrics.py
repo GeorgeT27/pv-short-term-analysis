@@ -1,16 +1,15 @@
 """全部指标口径集中在这里：短期与超短期共用同一套定义，改口径只改这一个文件。
 
 三类：
-  误差      rmse / nrmse_pct / pooled_rmse / hourly_nrmse —— 归一化分母一律走 resolve_cap
+  误差      rmse / nrmse_pct / hourly_nrmse —— 归一化分母一律走 resolve_cap
   南网      nanwang_official（短期，逐点 sqrt 平方均值）/ nanwang_ultrashort（超短期，逐点绝对值均值）
             两者都恒用全点（含夜间）：0.2*GCCAPCITY 的分母下限保证夜间点良态，去夜间反而改了口径
-  比较      flag_outliers（MAD 离群）/ cf_decomposition（反事实 base-vs-cf 分解）
+  比较      flag_outliers（MAD 离群）
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-
 
 
 # ================================================================ 误差

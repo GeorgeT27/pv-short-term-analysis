@@ -58,7 +58,7 @@ def test_night_only_csv_does_not_depend_on_drop_night(tmp_path):
     args=SimpleNamespace(drop_night=True,night_end_hour=5,metric_model_station='M',
         metric_model_prov='M',worst_only=0,no_plots=True,no_station_plots=True,no_fleet=True,mad_k=3)
     inp=pd.DataFrame({'station':['A'],'timestamp_win':[d],'cap_power_on_val':[100.]})
-    run_window(ShortContext(inp,{'A':{'M':pred}},{},{'A':truth},d,args),'D+4',
+    run_window(ShortContext(inp,{'A':{'M':pred}},{'A':truth},d,args),'D+4',
                (ix[0],ix[0]+pd.Timedelta(days=1)),str(tmp_path))
     csv=pd.read_csv(tmp_path/'station_power_rmse.csv').iloc[0]
     row=json.loads((tmp_path/'report.json').read_text())['rows'][0]

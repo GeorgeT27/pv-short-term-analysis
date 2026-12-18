@@ -13,9 +13,9 @@ import pandas as pd
 
 from .history_raw import is_area_station
 from .input_table import capacity, col_series, station_rows
-from .metrics import scoring_prediction, flag_outliers, hourly_nrmse, nanwang_factor_row, resolve_cap, rmse
-from .panel_data import build_panels, find, has_data, scored_pair
-from .panels import SHORT_PANELS
+from .metrics import scoring_prediction, flag_outliers, nanwang_factor_row, rmse
+from .panel_data import build_panels, find, has_data
+from .panels import DEFAULT_PANELS
 from .plots_short import plot_dashboard
 from .plots_station import plot_station
 from .predict_ds import metric_model_for
@@ -31,10 +31,11 @@ EMPTY = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
 class ShortContext:
     inp: pd.DataFrame
     preds: dict
-    cov: dict
     truth: dict
     report_day: pd.Timestamp
     args: object
+    panels: tuple = DEFAULT_PANELS
+    backtest: object = None                    # pvcore.backtest.ShortBacktest；None = 不画回测线
 
 
 def compute_windows(D, wanted) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
@@ -55,24 +56,27 @@ def _in_win(s: pd.Series, win) -> pd.Series:
 
 
 def _station(ctx, st, win, pfx):
-    """一个站：面板数据 + 功率指标行 + 特征指标行 + 舰队记录。"""
+    """一个站：面板数据 + 功率指标行 + 舰队记录 + 是否缺真值。"""
     a = ctx.args
     rows = station_rows(ctx.inp, st)
     cap = capacity(rows)
     models = ctx.preds.get(st, {})
     metric = metric_model_for(st, a.metric_model_station, a.metric_model_prov)
     truth = ctx.truth.get(st, EMPTY)
-    cov = ctx.cov.get(st, EMPTY)
 
     def fetch(col, side):
-        if col.source == "covariate_real":
-            return cov
         if col.source == "power_truth":
             return truth
         return col_series(rows, col.name, side)
 
-    pdat = build_panels(SHORT_PANELS, fetch, models, metric)
-    prow, rec, hourly, no_truth = None, {"station": st}, None, False
+    bt = None
+    if ctx.backtest is not None:
+        try:
+            bt = ctx.backtest.for_station(st)
+        except Exception as e:                               # noqa: BLE001 —— 回测线出错只少画，不影响线上
+            print(f"  {pfx}[warn] station {st}: backtest lines skipped ({type(e).__name__}: {e})")
+    pdat = build_panels(ctx.panels, fetch, models, metric, bt)
+    prow, rec, no_truth = None, {"station": st}, False
 
     pred = models.get(metric) if metric else None
     power = find(pdat, "Power", "future")
@@ -89,7 +93,7 @@ def _station(ctx, st, win, pfx):
         if al_all is not None:
             times_all, t_all, p_all = al_all
             nw = nanwang_factor_row(t_all, p_all, cap)
-            times, t, p = al if al is not None else ([], np.array([]), np.array([]))
+            _, t, p = al if al is not None else ([], np.array([]), np.array([]))
             rv = rmse(p, t) if len(t) else np.nan
             n = len(t_all) if nw else 0
             prow = {"station": st, "model": metric, "power_rmse": round(rv, 6),
@@ -100,35 +104,10 @@ def _station(ctx, st, win, pfx):
             rec.update(power_rmse=round(rv,4), power_nrmse=prow["power_nrmse"],
                        capacity=cap, n_points=n)
             rec.update(nw)
-            if cap and len(t):
-                hourly = hourly_nrmse(times, p-t, cap)
         else:
             no_truth = True
 
-    feats = score_feature_panels(pdat, st, win, a.drop_night, a.night_end_hour, rec)
-    return pdat, prow, feats, rec, hourly, no_truth
-
-
-def score_feature_panels(pdat, st, win, drop_night, night_end_hour, rec=None) -> list[dict]:
-    """未来窗口里每个同时有预测与真值的非功率面板：保留内部 RMSE 和 station_feature_rmse 行，面板不展示误差评分。
-    rec 给出时把 GHI 的 ghi_rmse / ghi_nrmse（分母 = 真值峰值）写进舰队记录。"""
-    feats = []
-    for pd_ in pdat:
-        if pd_.panel.side != "future" or pd_.panel.row == "Power":
-            continue
-        pair = scored_pair(pd_)
-        if pair is None:
-            continue
-        al = _aligned(pair[1], pair[0], drop_night, night_end_hour, win)
-        if al is None:
-            continue
-        times, t, p = al
-        rv = rmse(p, t)
-        feats.append({"station": st, "feature": pd_.panel.row, "rmse": round(rv, 6), "n_points": int(len(times))})
-        # Feature metrics remain in CSV, but are not displayed on charts.
-        if rec is not None and pd_.panel.row == "GHI":
-            rec.update(ghi_rmse=round(rv, 4), ghi_nrmse=round(rv / resolve_cap(None, t) * 100, 4))
-    return feats
+    return pdat, prow, rec, no_truth
 
 
 def run_window(ctx: ShortContext, label: str, win, out_dir: str) -> dict:
@@ -138,12 +117,12 @@ def run_window(ctx: ShortContext, label: str, win, out_dir: str) -> dict:
     D = ctx.report_day
     day = pd.Timedelta(days=1)
     bands = [win] if win[0] == D + day else [(D + day, D + 2 * day), win]
-    power_rows, prov_rows, feat_rows, fleet, hourly, jobs, no_truth = [], [], [], [], {}, [], []
+    power_rows, prov_rows, fleet, hourly, jobs, no_truth = [], [], [], {}, [], []
     stations, errors = stations_of(ctx), 0
     html_rows, html_series, html_errors = [], {}, []
     for st in stations:
         try:
-            pdat, prow, feats, rec, hr, nt = _station(ctx, st, win, pfx)
+            pdat, prow, rec, nt = _station(ctx, st, win, pfx)
             if not has_data(pdat):
                 print(f"  {pfx}[warn] station {st}: no data -> skipped")
                 continue
@@ -164,7 +143,6 @@ def run_window(ctx: ShortContext, label: str, win, out_dir: str) -> dict:
         area = is_area_station(st)
         if prow:
             (prov_rows if area else power_rows).append(prow)
-        feat_rows += feats
         if not area:
             fleet.append(rec)
             hourly[st] = row["hourlyAcc"]
@@ -199,10 +177,6 @@ def run_window(ctx: ShortContext, label: str, win, out_dir: str) -> dict:
     if prov_rows:
         pd.DataFrame(prov_rows).to_csv(os.path.join(out_dir, "province_power.csv"), index=False)
         prod.append("province_power.csv")
-    if feat_rows:
-        pd.DataFrame(feat_rows).sort_values(["feature", "rmse"], ascending=[True, False]).to_csv(
-            os.path.join(out_dir, "station_feature_rmse.csv"), index=False)
-        prod.append("station_feature_rmse.csv")
     if not a.no_fleet and "nanwang_official_power" in fdf:
         nr = fdf["nanwang_official_power"].astype(float)
         fdf["power_outlier"] = flag_outliers(-nr.to_numpy(), a.mad_k)
@@ -213,7 +187,7 @@ def run_window(ctx: ShortContext, label: str, win, out_dir: str) -> dict:
         if not a.no_plots:
             ddf = fdf if sel is None else fdf[fdf["station"].isin(sel)]
             try:
-                plot_dashboard(ddf, hourly, "ghi_nrmse" in ddf, a, out_dir)
+                plot_dashboard(ddf, hourly, a, out_dir)
                 prod.append("fleet_overview.png")
             except Exception as e:                           # noqa: BLE001
                 print(f"  {pfx}[warn] fleet_overview.png failed ({type(e).__name__}: {e})")

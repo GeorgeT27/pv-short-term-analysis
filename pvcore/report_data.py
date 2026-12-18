@@ -16,7 +16,7 @@ import pandas as pd
 
 from .history_raw import is_area_station
 from .input_table import capacity
-from .metrics import SCORE_POLICY, scoring_prediction, hourly_nrmse, nanwang_official, nanwang_ultrashort, resolve_cap, rmse
+from .metrics import SCORE_POLICY, scoring_prediction, nanwang_official, nanwang_ultrashort, rmse
 from .timeseries import STEP, _aligned
 from .ultra import issue_window
 
@@ -105,9 +105,7 @@ def _series(panels, D, win, mode, rows, args):
                  else issue_window(D, args.issue_start, args.issue_end)[0])
     start = D + pd.Timedelta(hours=10, minutes=15) if mode == "short" else D
     fg = pd.date_range(start, win[1] - STEP, freq=STEP)
-    out = {"I": millis(issue), "Ih": millis(issue), "fg": [millis(t) for t in fg],
-           "hist": {}, "future": {}, "issueStart": getattr(args, "issue_start", "02:15"),
-           "issueEnd": getattr(args, "issue_end", "19:45")}
+    out = {"Ih": millis(issue), "fg": [millis(t) for t in fg], "hist": {}, "future": {}}
     for panel in panels:
         lines = []
         for line in panel.lines:
@@ -120,15 +118,19 @@ def _series(panels, D, win, mode, rows, args):
                 grid = pd.date_range(s.index.min(), min(s.index.max(), issue), freq=STEP)
             role = "model" if line.role == "metric_model" else line.role
             if panel.panel.side == "hist":
-                role = {"GHI_real": "truth-in", "observe_power": "obs", "final_power": "line2"}.get(line.label, role)
-            lines.append({"name": line.label, "role": role,
-                          "data": list(zip([millis(t) for t in grid], _values(s, grid)))})
+                role = {"observe_power": "obs", "final_power": "line2"}.get(line.label, role)
+            item = {"name": line.label, "role": role, "data": list(zip([millis(t) for t in grid], _values(s, grid)))}
+            if getattr(line, "variant", None):
+                item["variant"] = line.variant
+            if getattr(line, "group", None):
+                item["group"] = line.group
+            lines.append(item)
         out[panel.panel.side][panel.panel.row] = lines
     return out
 
 
 def station_record(mode, D, offset, st, panels, rows, metric, args, leads=None):
-    """Return a PV.report row and its six panel series, from already loaded data."""
+    """Return a PV.report row and its panel series, from already loaded data."""
     D = pd.Timestamp(D).normalize()
     win = (D + offset * DAY, D + (offset + 1) * DAY) if mode == "short" else (D, D + DAY)
     grid = pd.date_range(win[0], win[1] - STEP, freq=STEP)
@@ -146,15 +148,14 @@ def station_record(mode, D, offset, st, panels, rows, metric, args, leads=None):
                         station[target] = v
                         break
     power = next((p for p in panels if p.panel.row == "Power" and p.panel.side == "future"), None)
-    lines = power.lines if power else []
+    lines = [l for l in power.lines if getattr(l, "variant", None) != "backtest"] if power else []   # 回测线只画不打分
     truth = next((l.series for l in lines if l.role == "truth"), EMPTY)
     models = {l.label: l.series for l in lines if l.role in ("model", "metric_model")}
     tr = truth.reindex(grid)
     count = int(np.isfinite(tr.to_numpy(float)).sum())
     r = {"st": station, "models": list(models), "metric": metric, "grid": [millis(t) for t in grid],
          "P": _values(tr, grid), "hasTruth": count > 0, "truthCount": count,
-         "inMiss": rows.empty, "inputPresent": not rows.empty, "by": {}, "ghi": None,
-         "ghiTruthPresent": False, "hourly": None, "flags": [], "decay": [None] * 5,
+         "inputPresent": not rows.empty, "by": {}, "flags": [],
          "hourlyAcc": [None] * 24, "decayAcc": [None] * 5}
     for name, pred in models.items():
         matrix = leads.get(name) if leads is not None else None
@@ -165,31 +166,17 @@ def station_record(mode, D, offset, st, panels, rows, metric, args, leads=None):
     metric_score = r["by"].get(metric, {})
     for key in ("acc", "nrmse", "bias"):
         r[key] = metric_score.get(key)
-    valid = [m for m in models if r["by"][m]["acc"] is not None]
-    r["best"] = max(valid, key=lambda m: r["by"][m]["acc"]) if valid else None
     if metric in models and cap:
         matrix = leads.get(metric) if leads is not None else None
         for h in range(24):
             hw = (win[0] + pd.Timedelta(hours=h), win[0] + pd.Timedelta(hours=h+1))
             value = _accuracy(_finite(truth), _finite(models[metric]), cap, hw, matrix)
             r["hourlyAcc"][h] = round(value, 4) if value is not None else None
-        al = _aligned(_finite(truth), _finite(models[metric]), args.drop_night, args.night_end_hour, win)
-        if al is not None:
-            r["hourly"] = clean(hourly_nrmse(al[0], al[2] - al[1], cap))
         if mode == "short":
             for k in range(5):
                 dw = (max(D + k * DAY, D + pd.Timedelta(hours=10, minutes=15)), D + (k + 1) * DAY)
-                day_score = _score(truth, models[metric], cap, dw, args)
-                r["decay"][k] = day_score["nrmse"]
-                r["decayAcc"][k] = day_score["acc"]
-    ghi = next((p for p in panels if p.panel.row == "GHI" and p.panel.side == "future"), None)
-    if ghi:
-        gt = next((l.series for l in ghi.lines if l.role == "truth"), EMPTY)
-        gp = next((l.series for l in ghi.lines if l.role == "pred"), EMPTY)
-        r["ghiTruthPresent"] = bool(np.isfinite(gt.reindex(grid).to_numpy(float)).any())
-        al = _aligned(_finite(gt), _finite(gp), args.drop_night, args.night_end_hour, win)
-        if al is not None:
-            r["ghi"] = round(rmse(al[2], al[1]) / resolve_cap(None, al[1]) * 100, 4)
+                value = _accuracy(_finite(truth), _finite(models[metric]), cap, dw)
+                r["decayAcc"][k] = round(value, 4) if value is not None else None
     if not count:
         r["status"] = ["none", "无真值 / 待真值"]
     elif r["acc"] is None:

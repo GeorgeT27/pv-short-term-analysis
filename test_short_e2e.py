@@ -41,8 +41,6 @@ def test_refresh_d1_writes_only_d1(mocks, tmp_path):
     pw = pd.read_csv(root / "D+1" / "station_power_rmse.csv")
     assert len(pw) == 3 and set(pw["model"]) == {M_ST}
     assert np.isfinite(pw["power_nrmse"]).all()
-    feat = pd.read_csv(root / "D+1" / "station_feature_rmse.csv")
-    assert "GHI" in set(feat["feature"])
 
 
 def test_refresh_d4_scores_against_latest_folder(mocks, tmp_path):

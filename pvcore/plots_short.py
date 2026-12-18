@@ -9,7 +9,7 @@ from .metrics import flag_outliers
 from .plotting import _cn_font
 
 
-def plot_dashboard(df, hourly, have_ghi, args, out_dir, focus_note=""):
+def plot_dashboard(df, hourly, args, out_dir):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -51,7 +51,7 @@ def plot_dashboard(df, hourly, have_ghi, args, out_dir, focus_note=""):
                 fig.colorbar(im, ax=right, label="南网短期准确率 (%)")
             else:
                 right.text(.5, .5, "no data", ha="center", va="center", transform=right.transAxes)
-        fig.suptitle(f"南网短期准确率 · {len(df)} 个场站" + focus_note)
+        fig.suptitle(f"南网短期准确率 · {len(df)} 个场站")
         fig.tight_layout(rect=(0, 0, 1, .96))
         path = os.path.join(out_dir, "fleet_overview.png")
         fig.savefig(path, dpi=120)

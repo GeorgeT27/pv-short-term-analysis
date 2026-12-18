@@ -6,6 +6,7 @@ from pvcore import weather_aggregation as adapter
 
 def test_input_and_ultra_follow_replaced_engine_and_rules(monkeypatch):
     from pvcore.input_table import aggregate
+    from pvcore.panels import DEFAULT_PANELS
     from station_analysis_ultra_short import _input_columns
     rule = {'input_cols':{'fields':[{'field':'new_GHI_predict'}]},'agg_output_col':'general_GHI_predict'}
     replacement=[rule]
@@ -18,8 +19,8 @@ def test_input_and_ultra_follow_replaced_engine_and_rules(monkeypatch):
     result=aggregate(pd.DataFrame({'new_GHI_predict':[[1.,2.]]}))
     assert result.general_GHI_predict.iloc[0]==[2.,4.]
     assert calls==[replacement]
-    assert 'new_GHI_predict' in _input_columns('future')
-    assert 'EC_JTKRD7RO_GHI_p7_predict' not in _input_columns('future')
+    assert 'new_GHI_predict' in _input_columns(DEFAULT_PANELS, 'future')
+    assert 'EC_JTKRD7RO_GHI_p7_predict' not in _input_columns(DEFAULT_PANELS, 'future')
 
 
 def test_adapter_isolates_bad_rows_without_changing_good_results(monkeypatch):
