@@ -128,3 +128,18 @@ def test_broken_backtest_never_breaks_the_daily_run(world):
     assert r.stdout.count("WARN  backtest-") == 3
     rep = json.loads((out / "short/20261116/D+1/report.json").read_text())
     assert rep["rows"] and not any(l.get("variant") for l in lines_of(rep, "plant_1", "future", "Power"))
+
+
+def test_empty_ultra_times_backtests_short_only(world):
+    out = world / "out-short-only"
+    r = run_daily(world, out, CF_ULTRA_TIMES="")
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "只回测短期" in r.stdout and "backtest-ultra_short" not in r.stdout.split("汇总")[-1]
+    calls = (world / "calls-out-short-only.txt").read_text()
+    assert "gfs 2026-11-16" in calls and "2026-11-17" not in calls          # 只重推了短期，超短期起报日没碰
+    rep = json.loads((out / "short/20261116/D+1/report.json").read_text())
+    assert any(l.get("variant") == "backtest" for l in lines_of(rep, "plant_1", "future", "Power"))
+    assert "OK    ultra  2026-11-17" in r.stdout                            # 超短期分析照常
+    ultra = json.loads((out / "ultra/20261117/report.json").read_text())
+    assert not any(l.get("variant") == "backtest" for l in lines_of(ultra, "plant_2", "future", "Power"))
+    assert "没跑回测重推" not in r.stdout                                    # 超短期分析不去找回测产物，也就不告警

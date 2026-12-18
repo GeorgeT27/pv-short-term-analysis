@@ -60,7 +60,7 @@ export CF_JTDATA_HOME='/jtdata/products'      # ODS / info.csv，只读
 export CF_RULES_SHORT=''                      # 重推用的规则文件；空 = multi_infer 自己导入的（线上 v5_1g）
 export CF_RULES_ULTRA=''
 export CF_ENGINE=''                           # 重推用的聚合引擎；空 = multi_infer 自己的
-export CF_ULTRA_TIMES='02:15..19:45'          # 超短期重推哪些起报（步长 15min），如 00:00..23:45
+export CF_ULTRA_TIMES='02:15..19:45'          # 超短期重推哪些起报（步长 15min），如 00:00..23:45；设成 '' = 只回测短期
 export CF_OUT=''                              # 空 = $OUT/backtest
 export CF_LOG_DIR=''                          # 空 = $CF_OUT/logs
 export CF_EXTRA_ARGS=''                       # 原样追加给 backtest_infer.py，如 --force

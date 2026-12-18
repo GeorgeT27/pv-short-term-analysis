@@ -41,7 +41,7 @@ CF_LOG_DIR=${CF_LOG_DIR:-}                    # 空 = $CF_OUT/logs
 CF_RULES_SHORT=${CF_RULES_SHORT:-}            # 重推用的规则文件；空 = multi_infer 自己导入的（线上 v5_1g）
 CF_RULES_ULTRA=${CF_RULES_ULTRA:-}
 CF_ENGINE=${CF_ENGINE:-}                      # 重推用的聚合引擎；空 = multi_infer 自己的
-CF_ULTRA_TIMES=${CF_ULTRA_TIMES:-02:15..19:45}  # 超短期重推哪些起报（步长 15min），如 00:00..23:45
+CF_ULTRA_TIMES=${CF_ULTRA_TIMES-02:15..19:45}   # 超短期重推哪些起报（步长 15min），如 00:00..23:45；设成空 = 只回测短期
 CF_EXTRA_ARGS=${CF_EXTRA_ARGS:-}              # 原样追加给 backtest_infer.py，如 --force
 CF_TIMEOUT=${CF_TIMEOUT:-14400}               # 每次回测最多跑几秒，超时记 WARN 继续日报（下次自动接着跑没跑完的）；0 = 不限
 # ------------------------------------------------------------------
@@ -62,7 +62,11 @@ record() {   # record <任务名> <日期> <退出码> <产物目录>
 }
 
 BT_ROOT_ARG=()
-if [ "$CF_ENABLE" = "1" ]; then BT_ROOT_ARG=(--backtest-root "$CF_OUT"); fi
+ULTRA_BT_ROOT_ARG=()
+if [ "$CF_ENABLE" = "1" ]; then
+    BT_ROOT_ARG=(--backtest-root "$CF_OUT")
+    if [ -n "$CF_ULTRA_TIMES" ]; then ULTRA_BT_ROOT_ARG=(--backtest-root "$CF_OUT"); fi
+fi
 backtest_task() {   # backtest_task <short|ultra_short> <起报日> <起报时刻...>；失败只记 WARN
     [ "$CF_ENABLE" = "1" ] || return 0
     local pt=$1 D=$2; shift 2
@@ -102,7 +106,11 @@ backtest_task short "$NEW" "$NEW 10:00"
 short_task "short-new" "$NEW" D+1
 backtest_task short "$REFRESH" "$REFRESH 10:00"
 short_task "short-refresh" "$REFRESH" D+1,D+4
-backtest_task ultra_short "$ULTRA" "$ULTRA ${CF_ULTRA_TIMES}/15min"
+if [ -n "$CF_ULTRA_TIMES" ]; then
+    backtest_task ultra_short "$ULTRA" "$ULTRA ${CF_ULTRA_TIMES}/15min"
+elif [ "$CF_ENABLE" = "1" ]; then
+    echo; echo "==> [backtest-ultra_short] CF_ULTRA_TIMES 为空 -> 只回测短期，超短期不重推"
+fi
 
 echo; echo "==> [ultra] 分析日 $ULTRA"
 # shellcheck disable=SC2086
@@ -113,7 +121,7 @@ echo; echo "==> [ultra] 分析日 $ULTRA"
     --date "$ULTRA" --metric-model-station "$METRIC_MODEL_STATION_ULTRA" --metric-model-prov "$METRIC_MODEL_PROV_ULTRA" \
     ${HIST_ROOT:+--hist-root "$HIST_ROOT"} ${PLOT_FIELDS:+--plot-fields "$PLOT_FIELDS"} \
     ${WEATHER_RULES_ULTRA:+--weather-rules "$WEATHER_RULES_ULTRA"} ${WEATHER_ENGINE:+--weather-engine "$WEATHER_ENGINE"} \
-    "${BT_ROOT_ARG[@]}" --out-dir "$OUT/ultra" $ULTRA_EXTRA_ARGS
+    "${ULTRA_BT_ROOT_ARG[@]}" --out-dir "$OUT/ultra" $ULTRA_EXTRA_ARGS
 record "ultra" "$ULTRA" $? "$OUT/ultra/$(ymd "$ULTRA")"
 
 echo; echo "==> 汇总（TODAY=${TODAY}）"

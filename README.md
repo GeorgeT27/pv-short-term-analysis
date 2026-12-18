@@ -54,7 +54,7 @@ METRIC_MODEL_STATION_ULTRA=TransformersAdaptedTimesFM3Model METRIC_MODEL_PROV_UL
 | `CF_JTDATA_HOME` | `/jtdata/products` | ODS 根目录（只读） |
 | `CF_RULES_SHORT` / `CF_RULES_ULTRA` | 空（= multi_infer 自己导入的） | 回测用的规则文件 |
 | `CF_ENGINE` | 空（= multi_infer 自己的） | 回测用的聚合引擎文件 |
-| `CF_ULTRA_TIMES` | `02:15..19:45` | 超短期重推哪些起报（步长 15min） |
+| `CF_ULTRA_TIMES` | `02:15..19:45` | 超短期重推哪些起报（步长 15min）；设成空 = 只回测短期，超短期照常分析、不画回测线 |
 | `CF_OUT` | `$OUT/backtest` | 回测沙箱目录，放在线上目录里会被拒绝 |
 | `CF_LOG_DIR` | `$CF_OUT/logs` | multi_infer 日志目录 |
 | `CF_TIMEOUT` | `14400` | 每次回测最多跑几秒，超时记 WARN；`0` = 不限 |
