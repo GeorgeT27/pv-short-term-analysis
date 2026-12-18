@@ -106,6 +106,8 @@ const GEN="综合",SRC=["GDFS","EC","SolarGIS","AI 气象","AI 气象 v1.2","AI 
 const BASE="baseline",ENS="observe_power_predict_update",BTC=["var(--ink)","#0b7285","#e8590c","#c2255c","#5c940d","#5f3dc4","#868e96","#a61e4d"],BT={off:new Set(),models:new Map()};
 const isBt=l=>l.variant==="backtest",SCOPE={hist:"换历史",future:"换预测",both:"历史+预测"},gl=g=>{if(g===BASE)return"backtest baseline";const[a,sc_]=g.split("@");return"backtest "+a.split("+").map(src).join("+")+(SCOPE[sc_]?`（${SCOPE[sc_]}）`:"")},btDash=(m,k)=>m===k?"6 3":m===ENS?"2 3":"9 3 2 3";
 const btGroups=s=>[...new Set([...Object.values(s.hist||{}),...Object.values(s.future||{})].flat().filter(l=>isBt(l)&&l.group).map(l=>l.group))].sort((a,b)=>(b===BASE)-(a===BASE));
+// 组颜色按全部报告里的组顺序固定分配（baseline 永远是第一个颜色），换站时同一组颜色不变。
+const ALLG=[...new Set([BASE,...R.filter(Boolean).flatMap(r=>Object.values(r.series||{}).flatMap(btGroups))])];
 const btOnModel=(m,k)=>BT.models.has(m)?BT.models.get(m):m===k||m===ENS;
 // ---- 画图 ----
 const ns="http://www.w3.org/2000/svg";
@@ -183,7 +185,7 @@ function vStation(el){const all=[...rows()].sort(by.acc);if(!all.some(r=>r.st.id
  <div><div class="head"><div><h2>这个站最近 14 天</h2><p>横轴是起报日，大圆点是当前起报日。</p></div></div><div class="ch" id="s5"></div></div>`;
  $("#ss").value=S.st;$("#ss").onchange=e=>{S.st=e.target.value;render()};const go=d=>{S.st=all[(i+d+all.length)%all.length].st.id;render()};$("#pv").onclick=()=>go(-1);$("#nx").onclick=()=>go(1);$$("#rg button").forEach(b=>b.onclick=()=>{S.rng=b.dataset.k;render()});
  const HN={observe_power:"历史实测",observe_power_repaired:"历史实测（修补后）",final_power:"历史最终功率"},fpAll=s.future.Power||[],fp=fpAll.filter(l=>!isBt(l)),tr=fp.find(l=>l.role==="truth"),mp=fp.find(l=>l.name===r.metric),hpAll=s.hist.Power||[],hp=hpAll.filter(l=>!isBt(l)),nM=ORDER.filter(m=>m!==r.metric).length;
- const G=btGroups(s),hasBt=G.length>0||hpAll.some(isBt),on=hasBt?" · online":"",gc=g=>BTC[G.indexOf(g)%BTC.length],gOn=g=>!BT.off.has(g),mN=mp&&al(mp.name)+"（打分）"+on,btM=[...new Set(fpAll.filter(isBt).map(l=>l.name))].sort((a,b)=>(b===r.metric)-(a===r.metric)||(b===ENS)-(a===ENS)||(a<b?-1:1));
+ const G=btGroups(s),hasBt=G.length>0||hpAll.some(isBt),on=hasBt?" · online":"",gc=g=>BTC[ALLG.indexOf(g)%BTC.length],gOn=g=>!BT.off.has(g),mN=mp&&al(mp.name)+"（打分）"+on,btM=[...new Set(fpAll.filter(isBt).map(l=>l.name))].sort((a,b)=>(b===r.metric)-(a===r.metric)||(b===ENS)-(a===ENS)||(a<b?-1:1));
  const L0=[...(tr?[{name:"实际",c:"var(--truth)",w:2.6,d:tr.data}]:[]),...(mp?[{name:mN,c:"var(--pred)",w:2.4,d:mp.data}]:[]),...fp.filter(l=>l.role==="model"&&l!==mp).map(l=>({name:al(l.name)+on,c:mcol(l.name,r.metric),dash:DS(mi(l.name,r.metric)),w:1.6,d:l.data})),
   ...fpAll.filter(l=>isBt(l)&&l.group&&gOn(l.group)&&btOnModel(l.name,r.metric)).map(l=>({name:`${al(l.name)} · ${gl(l.group)}`,c:gc(l.group),dash:btDash(l.name,r.metric),w:l.name===r.metric?2.2:1.7,d:l.data})),
   ...(S.rng==="all"?[...hp.map((l,j)=>({name:(HN[l.name]||"历史 "+l.name)+(hpAll.some(b=>isBt(b)&&b.name===l.name)?on:""),c:PC(nM+j),dash:DS(nM+j),w:1.6,d:l.data})),...hpAll.filter(l=>isBt(l)&&(!l.group||gOn(l.group))).map(l=>({name:(HN[l.name]||"历史 "+l.name)+" · "+(l.group?gl(l.group):"backtest"),c:l.group?gc(l.group):PC(nM+Math.max(0,hp.findIndex(x=>x.name===l.name))),dash:"6 3",w:1.6,d:l.data}))]:[])];

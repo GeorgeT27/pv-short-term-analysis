@@ -29,7 +29,36 @@ METRIC_MODEL_STATION_ULTRA=TransformersAdaptedTimesFM3Model METRIC_MODEL_PROV_UL
 ./run_daily.sh
 ```
 
-`run_daily.sh` 顶部 CONFIG 段的每一项都可用同名环境变量覆盖：`TRAIN_ROOT`（缺省 `/home/nfdw/nuoya/data/train`）、`AREA`、`HIST_ROOT`、`OUT`（缺省 `daily_out`）、4 个 `METRIC_MODEL_*`、`TODAY`（补跑某天用）、`SHORT_EXTRA_ARGS` / `ULTRA_EXTRA_ARGS`（原样透传，如 `--drop-night`）、`PY`。任一任务失败不影响其余任务，结尾打印汇总，有失败则退出码 1。
+`run_daily.sh` 顶部 CONFIG 段的每一项都可用同名环境变量覆盖（`start_daily.sh` 里每项都有注释）。任一任务失败不影响其余任务，结尾打印汇总，有失败则退出码 1；回测失败只记 WARN，不影响退出码。
+
+| 变量 | 缺省 | 作用 |
+|---|---|---|
+| `TRAIN_ROOT` | `/home/nfdw/nuoya/data/train` | 线上 input / 预测根目录（只读） |
+| `AREA` | `province_guangxi_solar` | 区域分区名 |
+| `HIST_ROOT` | 空（必填） | 南网宽表根目录；空则只告警，只画预测、不打分 |
+| `OUT` | `daily_out` | 输出目录 |
+| `METRIC_MODEL_STATION_SHORT` / `_PROV_SHORT` / `_STATION_ULTRA` / `_PROV_ULTRA` | 见脚本 | 打分模型列名 |
+| `TODAY` | 北京时间当天 | 运行日期，补跑某天用 |
+| `PY` | `python3` | 分析用的 python |
+| `SHORT_EXTRA_ARGS` / `ULTRA_EXTRA_ARGS` | 空 | 原样透传给分析脚本，如 `--drop-night`、`--no-plots` |
+| `PLOT_FIELDS` | 空（= `general_GHI` / `general_TEMP` 两张图） | 每张图画哪些气象字段，写法见 `start_daily.sh` |
+| `WEATHER_RULES_SHORT` / `WEATHER_RULES_ULTRA` | 空（= `pvcore/weather_aggregation_rules_v2_1.py`） | 分析侧气象聚合规则文件 |
+| `WEATHER_ENGINE` | 空（= pvcore 自带） | 分析侧聚合引擎文件 |
+| `CF_ENABLE` | `0` | `1` = 开回测重推（见下文“回测重推”一节） |
+| `CF_PY` | 同 `PY` | 能跑 multi_infer 的 python（需要 torch） |
+| `CF_SOURCES` | 空（= 只跑 baseline） | 气象源组：`;` 分组、`,` 组内多源、`@hist/future/both` 替换范围 |
+| `CF_SCOPE` | `future` | 组里没写 `@` 时的替换范围 |
+| `CF_NO_BASELINE` | `0` | `1` = 不跑 baseline 组 |
+| `CF_ALGO_HOME` | `/home/nfdw/nuoya` | 算法 home（`algo/`、checkpoints） |
+| `CF_INFER_DIR` | 空（= `CF_ALGO_HOME`） | `multi_infer.py` 所在目录 |
+| `CF_JTDATA_HOME` | `/jtdata/products` | ODS 根目录（只读） |
+| `CF_RULES_SHORT` / `CF_RULES_ULTRA` | 空（= multi_infer 自己导入的） | 回测用的规则文件 |
+| `CF_ENGINE` | 空（= multi_infer 自己的） | 回测用的聚合引擎文件 |
+| `CF_ULTRA_TIMES` | `02:15..19:45` | 超短期重推哪些起报（步长 15min） |
+| `CF_OUT` | `$OUT/backtest` | 回测沙箱目录，放在线上目录里会被拒绝 |
+| `CF_LOG_DIR` | `$CF_OUT/logs` | multi_infer 日志目录 |
+| `CF_TIMEOUT` | `14400` | 每次回测最多跑几秒，超时记 WARN；`0` = 不限 |
+| `CF_EXTRA_ARGS` | 空 | 原样追加给 `backtest_infer.py`，如 `--force` |
 
 
 ## 数据来源
