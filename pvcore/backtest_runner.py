@@ -187,8 +187,8 @@ def load_multi_infer(cfg: Config):
             sys.path.remove(p)
         sys.path.insert(0, p)
     rep = _path_replacements(cfg)
-    orch = os.path.join(infer, "orchestration_inference_plan.py")
-    if any(k != v for k, v in rep.items()) and os.path.isfile(orch):
+    orch = next((p for p in (os.path.join(d, "orchestration_inference_plan.py") for d in (infer, home)) if os.path.isfile(p)), "")
+    if any(k != v for k, v in rep.items()) and orch:
         load_file_module("orchestration_inference_plan", orch, rep)
     return load_file_module("multi_infer", os.path.join(infer, "multi_infer.py"), rep)
 
@@ -311,7 +311,7 @@ def install_rules_probe(mi, aggregate, state: dict):
 
     def screened(*a, **k):
         out = screen(*a, **k)
-        if state.get("rules") is not None and "is_abnormal" in out:
+        if state.get("rules") is not None and state["used"] and "is_abnormal" in out:
             bad, total = int(out["is_abnormal"].sum()), len(out)
             if total and bad == total:
                 raise SourceError(f"线上的格式检查把 {total} 个站全判为异常（多半是序列长度不对，看上面每列的点数）")

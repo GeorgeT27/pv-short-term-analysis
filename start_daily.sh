@@ -57,7 +57,7 @@ export CF_SOURCES='solargis@future ; ec,gdfs@future'
 export CF_SCOPE='future'                      # 组里没写 @ 时的范围
 export CF_NO_BASELINE='0'
 export CF_ALGO_HOME='/home/nfdw/nuoya'        # 算法 home（algo/、checkpoints）
-export CF_INFER_DIR=''                        # multi_infer.py 所在目录；空 = CF_ALGO_HOME
+export CF_INFER_DIR=''                        # multi_infer.py 所在目录；空 = 本项目的 nuoya_infer/，其余代码仍从 CF_ALGO_HOME 导入
 export CF_JTDATA_HOME='/jtdata/products'      # 线上 jtdata 根目录，不会往里写
 export CF_RULES_SHORT=''                      # 重推用的规则文件；空 = multi_infer 自己导入的（线上 v5_1g）
 export CF_RULES_ULTRA=''

@@ -22,6 +22,8 @@ import traceback
 
 from pvcore.backtest_runner import DEFAULT_ALGO_HOME, DEFAULT_JTDATA_HOME, PREDICT_TYPES, Config, log, run
 
+BUNDLED_INFER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nuoya_infer")   # 本项目自带的 multi_infer.py
+
 
 def env(name: str, default=None):
     v = os.environ.get(name)
@@ -39,7 +41,8 @@ def main(argv=None) -> int:
                     help="气象源组，';' 分组、',' 组内多源、'@hist|future|both' 范围 [CF_SOURCES]")
     ap.add_argument("--cf-scope", default=env("CF_SCOPE", "future"), help="组里没写 @ 时的范围 [CF_SCOPE]")
     ap.add_argument("--no-baseline", action="store_true", help="不跑 baseline 组（规则原样重推）")
-    ap.add_argument("--infer-dir", default=env("CF_INFER_DIR"), help="multi_infer.py 所在目录，缺省 = --algo-home [CF_INFER_DIR]")
+    ap.add_argument("--infer-dir", default=env("CF_INFER_DIR"),
+                    help="multi_infer.py 所在目录，缺省用本项目的 nuoya_infer/；其余代码都从 --algo-home 导入 [CF_INFER_DIR]")
     ap.add_argument("--algo-home", default=env("CF_ALGO_HOME", DEFAULT_ALGO_HOME),
                     help="算法 home（algo/、checkpoints）[CF_ALGO_HOME]")
     ap.add_argument("--jtdata-home", default=env("CF_JTDATA_HOME", DEFAULT_JTDATA_HOME),
@@ -56,7 +59,7 @@ def main(argv=None) -> int:
     if not a.out:
         ap.error("需要 --out（或环境变量 CF_OUT）")
     cfg = Config(out=a.out, predict_type=a.predict_type, report_times=a.report_time, sources=a.sources,
-                 scope=a.cf_scope, baseline=not a.no_baseline, infer_dir=a.infer_dir or a.algo_home,
+                 scope=a.cf_scope, baseline=not a.no_baseline, infer_dir=a.infer_dir or BUNDLED_INFER,
                  algo_home=a.algo_home, jtdata_home=a.jtdata_home, train_root=a.train_root, log_dir=a.log_dir, rules=a.rules,
                  engine=a.engine, force=a.force)
     try:

@@ -3,6 +3,7 @@
 import glob
 import json
 import os
+import sys
 import textwrap
 from pathlib import Path
 
@@ -348,6 +349,56 @@ def test_production_format_check_is_respected(env, capsys, bad, code):
     p.write_text(src, encoding="utf-8")
     assert env["run"](*SHORT, "--no-baseline", sources="solargis") == code
     assert ("全判为异常" if code else "判 1/2 站异常") in capsys.readouterr().out
+
+
+def test_format_check_does_not_hide_unused_rules(env):
+    """handle() 没用换进去的规则、又调了格式检查：要说清原因，不能是 KeyError: 'checks'。"""
+    p = env["infer"] / "multi_infer.py"
+    src = p.read_text(encoding="utf-8")
+    line = next(x for x in src.splitlines() if "df = aggregate_features(df, RULES_SHORT if" in x)
+    pad = line[:len(line) - len(line.lstrip())]
+    src = src.replace(line, f"{pad}df = aggregate_features(df, [dict(r, x=1) for r in RULES_SHORT])\n{pad}check_ds_format_abnormal(df)")
+    p.write_text(src + "\n\ndef check_ds_format_abnormal(df):\n    return df.assign(is_abnormal=False)\n", encoding="utf-8")
+    assert env["run"](*SHORT, sources="") == 1
+    assert "换气象没有生效" in run_meta(env)["baseline"]
+
+
+def test_local_multi_infer_with_everything_else_from_algo_home(env, tmp_path):
+    """只有 multi_infer.py 在单独目录，规则 / 引擎 / 编排都在 algo home；编排源码里写死的路径也要替换。"""
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    (env["infer"] / "multi_infer.py").rename(alone / "multi_infer.py")
+    for f in env["infer"].glob("*.py"):
+        f.rename(env["home"] / f.name)
+    (env["home"] / "orchestration_inference_plan.py").write_text('HOME = "/home/nfdw/nuoya"\n', encoding="utf-8")
+    for name in ("fake_store", "fake_engine", "orchestration_inference_plan"):
+        sys.modules.pop(name, None)
+    assert env["run"](*SHORT, "--infer-dir", str(alone), sources="solargis") == 0
+    assert sys.modules["orchestration_inference_plan"].HOME == str(env["home"])
+    assert sys.modules["fake_engine"].__file__ == str(env["home"] / "fake_engine.py")
+
+
+def test_bundled_multi_infer_is_the_default(monkeypatch, tmp_path):
+    """下载仓库就能跑：不设 CF_INFER_DIR 时用自带的 nuoya_infer/multi_infer.py，里面有 runner 要用的名字。"""
+    import backtest_infer
+    seen = {}
+
+    def fake_run(cfg):
+        seen["cfg"] = cfg
+        raise RuntimeError("到此为止")
+    monkeypatch.setattr(backtest_infer, "run", fake_run)
+    monkeypatch.delenv("CF_INFER_DIR", raising=False)
+    try:
+        backtest_infer.main(["--out", str(tmp_path), *SHORT, "--sources", "ec"])
+    except RuntimeError:
+        pass
+    path = Path(seen["cfg"].infer_dir) / "multi_infer.py"
+    assert path == Path(backtest_infer.__file__).resolve().parent / "nuoya_infer" / "multi_infer.py"
+    assert seen["cfg"].algo_home == "/home/nfdw/nuoya"
+    src = path.read_text(encoding="utf-8")
+    for name in ("class MultiInfer", "def handle(self", "RULES as RULES_SHORT", "RULES as RULES_ULTRA",
+                 "aggregate_features(df, RULES_SHORT)", "aggregate_features(df, RULES_ULTRA)", "check_ds_format_abnormal("):
+        assert name in src, name
 
 
 def test_train_root_inside_sandbox_is_refused(env):

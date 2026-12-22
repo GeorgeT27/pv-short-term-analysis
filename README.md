@@ -50,7 +50,7 @@ METRIC_MODEL_STATION_ULTRA=TransformersAdaptedTimesFM3Model METRIC_MODEL_PROV_UL
 | `CF_SCOPE` | `future` | 组里没写 `@` 时的替换范围 |
 | `CF_NO_BASELINE` | `0` | `1` = 不跑 baseline 组 |
 | `CF_ALGO_HOME` | `/home/nfdw/nuoya` | 算法 home（`algo/`、checkpoints） |
-| `CF_INFER_DIR` | 空（= `CF_ALGO_HOME`） | `multi_infer.py` 所在目录 |
+| `CF_INFER_DIR` | 空（= 本项目的 `nuoya_infer/`） | `multi_infer.py` 所在目录；其余代码（规则、聚合引擎、模型、编排）都从 `CF_ALGO_HOME` 导入 |
 | `CF_JTDATA_HOME` | `/jtdata/products` | 线上 jtdata 根目录；只用来替换源码里的路径、拦住往里写 |
 | `CF_RULES_SHORT` / `CF_RULES_ULTRA` | 空（= multi_infer 自己导入的） | 回测用的规则文件 |
 | `CF_ENGINE` | 空（= multi_infer 自己的） | 回测用的聚合引擎文件 |
@@ -201,6 +201,9 @@ CF_SOURCES='solargis@future ; ec,gdfs@hist ; solar_southern,solar_southern_v2@bo
 **可插拔**：`multi_infer.py`、规则文件、聚合引擎都按路径加载，只用这几个名字：`MultiInfer(report_time, predict_type)`、
 `handle()`、`get_feature_store()`（换成空操作）、模块里的 `RULES_SHORT` / `RULES_ULTRA` / `aggregate_features` / `save_ds_table`，
 规则文件的 `RULES`，引擎文件的 `aggregate_features`。换模型或换脚本后只要这些名字不变就能继续跑。
+
+**用哪份 `multi_infer.py`**：缺省用本项目 `nuoya_infer/multi_infer.py`（线上代码的原样副本，随仓库一起下载，不用配置），
+只有这一个文件用本地的。要改用线上那份，设 `CF_INFER_DIR='/home/nfdw/nuoya'`。
 
 **不会写线上目录**：实例的输出路径全部改到 `CF_OUT`（缺省 `$OUT/backtest`），`save_ds_table` 不论传什么路径都写沙箱，
 跑完对比线上分区目录，有新文件立即告警并记进 meta.json。`CF_ALGO_HOME` / `CF_JTDATA_HOME` 与线上缺省不同时，

@@ -34,7 +34,7 @@ CF_OUT=${CF_OUT:-$OUT/backtest}               # 回测产物（沙箱），线�
 CF_SOURCES=${CF_SOURCES:-}                    # 气象源组："solargis@future ; ec,gdfs@hist"
 CF_SCOPE=${CF_SCOPE:-future}                  # 组里没写 @ 时的范围：hist / future / both
 CF_NO_BASELINE=${CF_NO_BASELINE:-0}           # 1 = 不跑 baseline（规则原样重推）
-CF_INFER_DIR=${CF_INFER_DIR:-}                # multi_infer.py 所在目录；空 = CF_ALGO_HOME
+CF_INFER_DIR=${CF_INFER_DIR:-}                # multi_infer.py 所在目录；空 = 本项目的 nuoya_infer/
 CF_ALGO_HOME=${CF_ALGO_HOME:-/home/nfdw/nuoya}
 CF_JTDATA_HOME=${CF_JTDATA_HOME:-/jtdata/products}
 CF_LOG_DIR=${CF_LOG_DIR:-}                    # 空 = $CF_OUT/logs
