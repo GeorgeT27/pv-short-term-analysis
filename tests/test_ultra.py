@@ -138,9 +138,9 @@ def test_history_rows_fall_back_to_first_issue_with_station(tmp_path):
 def test_scoring_excludes_synthetic_issue_zeros_but_keeps_observed_night(mats):
     z = apply_night_zero(mats['M'], D)
     assert z.loc[D].isna().all()  # no original predictions at midnight
-    assert np.isnan(z.loc[pd.Timestamp('2026-11-09 02:30'),2])
-    assert z.loc[pd.Timestamp('2026-11-09 02:30'),1] > 0
-    assert z.loc[pd.Timestamp('2026-11-09 20:00'),1] == 0 # real 19:45 issue
-    assert np.isnan(z.loc[pd.Timestamp('2026-11-09 20:15'),1]) # no 20:00 issue
-    display=apply_night_zero(mats['M'],D,preserve_missing=False)
+    assert np.isnan(z.loc[pd.Timestamp('2026-11-09 02:30'), 2])
+    assert z.loc[pd.Timestamp('2026-11-09 02:30'), 1] > 0
+    assert z.loc[pd.Timestamp('2026-11-09 20:00'), 1] == 0  # real 19:45 issue
+    assert np.isnan(z.loc[pd.Timestamp('2026-11-09 20:15'), 1])  # no 20:00 issue
+    display = apply_night_zero(mats['M'], D, preserve_missing=False)
     assert (display.loc[D] == 0).all()

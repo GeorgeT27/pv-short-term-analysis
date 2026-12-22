@@ -120,6 +120,7 @@ def flag_outliers(vals, k):
 
 SCORE_POLICY = "nanwang-night-valid-v2"
 
+
 def scoring_prediction(pred):
     """Copy for scoring only; 02:15/19:45 are daytime; missing stays missing."""
     out = pred.copy()

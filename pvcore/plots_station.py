@@ -32,37 +32,38 @@ def _has(s) -> bool:
 def _draw(ax, pdata, x_range, bands, tick_hours):
     p = pdata.panel
     title = f"{p.row} ({p.side})" + (f"   {pdata.note}" if pdata.note else "")
-    if not any(_has(l.series) for l in pdata.lines):
+    if not any(_has(line.series) for line in pdata.lines):
         ax.text(0.5, 0.5, "no data", ha="center", va="center", fontsize=18, color="#999999",
                 transform=ax.transAxes)
         ax.set_title(title, fontsize=12, fontweight="bold")
-        ax.set_xticks([]); ax.set_yticks([])
+        ax.set_xticks([])
+        ax.set_yticks([])
         return
     if x_range is None:
-        idx = [l.series.index for l in pdata.lines if _has(l.series)]
+        idx = [line.series.index for line in pdata.lines if _has(line.series)]
         x_range = (min(i.min() for i in idx), max(i.max() for i in idx))
     for b0, b1 in bands:
         ax.axvspan(pd.Timestamp(b0), pd.Timestamp(b1), color=BAND_COLOR, alpha=0.12, lw=0, zorder=0)
     k, seen = 0, {}
-    for l in (l for l in pdata.lines if png_visible(l)):
-        if l.color:
-            color = l.color
-        elif l.variant == BACKTEST and l.label in seen:      # 回测线与同名原线同色、虚线
-            color = seen[l.label]
-        elif l.role == "truth":
+    for line in (line for line in pdata.lines if png_visible(line)):
+        if line.color:
+            color = line.color
+        elif line.variant == BACKTEST and line.label in seen:      # 回测线与同名原线同色、虚线
+            color = seen[line.label]
+        elif line.role == "truth":
             color = TRUTH_COLOR
-        elif l.role in ("metric_model", "pred"):
+        elif line.role in ("metric_model", "pred"):
             color = MAIN_COLOR
         else:
             color, k = line_color(k), k + 1
-        if l.variant != BACKTEST:
-            seen.setdefault(l.label, color)
-        lw = 1.5 if l.role in ("truth", "metric_model", "pred") else 1.1
-        if not _has(l.series):
-            ax.plot([], [], color=color, ls=l.ls, lw=lw, label=f"{l.display} (no data)")
+        if line.variant != BACKTEST:
+            seen.setdefault(line.label, color)
+        lw = 1.5 if line.role in ("truth", "metric_model", "pred") else 1.1
+        if not _has(line.series):
+            ax.plot([], [], color=color, ls=line.ls, lw=lw, label=f"{line.display} (no data)")
             continue
-        g = _on_grid(l.series, *x_range)
-        ax.plot(g.index, g.to_numpy(float), color=color, ls=l.ls, lw=lw, label=l.display)
+        g = _on_grid(line.series, *x_range)
+        ax.plot(g.index, g.to_numpy(float), color=color, ls=line.ls, lw=lw, label=line.display)
     ax.set_xlim(pd.Timestamp(x_range[0]), pd.Timestamp(x_range[1]))
     ax.set_title(title, fontsize=12, fontweight="bold")
     ax.legend(loc="upper right", fontsize=8)

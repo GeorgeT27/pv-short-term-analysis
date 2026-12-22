@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""回测重推（backtest）：用今天能拿到的数据、指定的气象源组，调用线上 multi_infer.py 把某次起报重推一遍。
+"""回测重推（backtest）：用线上当时存下的轨迹、指定的气象源组，调用线上 multi_infer.py 把某次起报重推一遍。
 
 用模型环境的 python 运行（需要 torch 等推理依赖）；分析脚本只读这里写出的 parquet，不依赖推理环境。
 线上代码（multi_infer.py、规则文件、聚合引擎）都按路径加载，替换后只要关键函数名不变即可继续用。
@@ -40,18 +40,24 @@ def main(argv=None) -> int:
     ap.add_argument("--cf-scope", default=env("CF_SCOPE", "future"), help="组里没写 @ 时的范围 [CF_SCOPE]")
     ap.add_argument("--no-baseline", action="store_true", help="不跑 baseline 组（规则原样重推）")
     ap.add_argument("--infer-dir", default=env("CF_INFER_DIR"), help="multi_infer.py 所在目录，缺省 = --algo-home [CF_INFER_DIR]")
-    ap.add_argument("--algo-home", default=env("CF_ALGO_HOME", DEFAULT_ALGO_HOME), help="算法 home（algo/、checkpoints）[CF_ALGO_HOME]")
-    ap.add_argument("--jtdata-home", default=env("CF_JTDATA_HOME", DEFAULT_JTDATA_HOME), help="ODS / info.csv 根目录，只读 [CF_JTDATA_HOME]")
+    ap.add_argument("--algo-home", default=env("CF_ALGO_HOME", DEFAULT_ALGO_HOME),
+                    help="算法 home（algo/、checkpoints）[CF_ALGO_HOME]")
+    ap.add_argument("--jtdata-home", default=env("CF_JTDATA_HOME", DEFAULT_JTDATA_HOME),
+                    help="线上 jtdata 根目录；只用来替换源码里的路径、拦住往里写 [CF_JTDATA_HOME]")
+    ap.add_argument("--train-root", default=env("TRAIN_ROOT"),
+                    help="线上轨迹根目录（含 ds_trajectory_input），只读，每次起报取第一份；缺省 <algo-home>/data/train [TRAIN_ROOT]")
     ap.add_argument("--log-dir", default=env("CF_LOG_DIR"), help="multi_infer 日志目录，缺省 --out/logs [CF_LOG_DIR]")
-    ap.add_argument("--rules", default=env("CF_RULES"), help="规则文件路径（含 RULES），缺省用 multi_infer 自己导入的那份 [CF_RULES]")
-    ap.add_argument("--engine", default=env("CF_ENGINE"), help="聚合引擎文件路径（含 aggregate_features），缺省用 multi_infer 自己的 [CF_ENGINE]")
-    ap.add_argument("--force", action="store_true", help="已有结果也重跑（重新从 ODS 建 input）")
+    ap.add_argument("--rules", default=env("CF_RULES"),
+                    help="规则文件路径（含 RULES），缺省用 multi_infer 自己导入的那份 [CF_RULES]")
+    ap.add_argument("--engine", default=env("CF_ENGINE"),
+                    help="聚合引擎文件路径（含 aggregate_features），缺省用 multi_infer 自己的 [CF_ENGINE]")
+    ap.add_argument("--force", action="store_true", help="已有结果也重跑")
     a = ap.parse_args(argv)
     if not a.out:
         ap.error("需要 --out（或环境变量 CF_OUT）")
     cfg = Config(out=a.out, predict_type=a.predict_type, report_times=a.report_time, sources=a.sources,
                  scope=a.cf_scope, baseline=not a.no_baseline, infer_dir=a.infer_dir or a.algo_home,
-                 algo_home=a.algo_home, jtdata_home=a.jtdata_home, log_dir=a.log_dir, rules=a.rules,
+                 algo_home=a.algo_home, jtdata_home=a.jtdata_home, train_root=a.train_root, log_dir=a.log_dir, rules=a.rules,
                  engine=a.engine, force=a.force)
     try:
         s = run(cfg)

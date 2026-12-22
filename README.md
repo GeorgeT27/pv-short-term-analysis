@@ -51,7 +51,7 @@ METRIC_MODEL_STATION_ULTRA=TransformersAdaptedTimesFM3Model METRIC_MODEL_PROV_UL
 | `CF_NO_BASELINE` | `0` | `1` = 不跑 baseline 组 |
 | `CF_ALGO_HOME` | `/home/nfdw/nuoya` | 算法 home（`algo/`、checkpoints） |
 | `CF_INFER_DIR` | 空（= `CF_ALGO_HOME`） | `multi_infer.py` 所在目录 |
-| `CF_JTDATA_HOME` | `/jtdata/products` | ODS 根目录（只读） |
+| `CF_JTDATA_HOME` | `/jtdata/products` | 线上 jtdata 根目录；只用来替换源码里的路径、拦住往里写 |
 | `CF_RULES_SHORT` / `CF_RULES_ULTRA` | 空（= multi_infer 自己导入的） | 回测用的规则文件 |
 | `CF_ENGINE` | 空（= multi_infer 自己的） | 回测用的聚合引擎文件 |
 | `CF_ULTRA_TIMES` | `02:15..19:45` | 超短期重推哪些起报（步长 15min）；设成空 = 只回测短期，超短期照常分析、不画回测线 |
@@ -146,12 +146,14 @@ python3 station_analysis_ultra_short.py --input-dir <ultra input 目录> --predi
   [--plot-fields "GHI = general_GHI, EC_JTKRD7RO_GHI"]
 ```
 
-## 回测重推（backtest）：换一组气象源，用今天的数据把某次起报再推一遍
+## 回测重推（backtest）：换一组气象源，把某次起报再推一遍
 
-线上预测是起报当天的数据推出来的（`online`）。过几天上游数据可能补齐或修正；回测重推用今天能拿到的数据重建 input，
-按指定的气象源组重新聚合 `general_GHI` / `general_TEMP`，再调用线上 `multi_infer.py` 推理（`backtest`）。结果画进同一张图：
+输入是**线上当时存下的轨迹**：`TRAIN_ROOT/ds_trajectory_input/…/date=D/<起报>_<写入时刻>.parquet`。轨迹可能被刷新，同一次起报有多份时
+取第一份（最早写入）。不重新取数，`handle()` 里的 `get_feature_store()` 会被跳过。每组只改 `general_GHI` / `general_TEMP`（及 `_predict`）
+规则的字段，再调用线上 `multi_infer.py` 的 `handle()` 推理（`backtest`），所以差别只来自换气象。结果画进同一张图：
 
-三类线：**online**（线上当时的输入与预测，实线）、**backtest baseline**（规则不变、只是数据换成今天的，二者之差 = 数据修正的影响）、
+三类线：**online**（线上当时的输入与预测，实线）、**backtest baseline**（规则不变，应与 online 基本重合；
+不重合说明调用链有问题，或线上当天重跑过）、
 **backtest <组>**（换了气象源组；它与 baseline 之差 = 换气象源的影响）。回测线都是虚线，每组一种颜色，各图同组同色。
 
 - GHI / TEMP 的综合线（`general_*`）：online 一条，**每组一条**。每组的综合线按该组实际用的规则（runner 写进 meta.json）
@@ -164,7 +166,9 @@ python3 station_analysis_ultra_short.py --input-dir <ultra input 目录> --predi
 - **只画不打分**：CSV、准确率、排名都只看线上预测，与没开回测时完全一样。
 
 日常在 `start_daily.sh` 里设 `CF_ENABLE='1'` 和 `CF_SOURCES`。每天先重推再分析：短期新报告、短期历史更新各一次（10:00），
-超短期 `CF_ULTRA_TIMES` 范围内每 15 分钟一次。已跑过的 (起报, 组) 自动跳过。**回测任何一步失败只在汇总里记 WARN**，
+超短期 `CF_ULTRA_TIMES` 范围内每 15 分钟一次。已跑过的 (起报, 组) 自动跳过；换了规则 / 引擎文件要加 `CF_EXTRA_ARGS='--force'`。
+旧版（重新取数）留下的结果会自动重跑，不用加。
+**回测任何一步失败只在汇总里记 WARN**，
 不影响日报，也不影响退出码；图上缺的组就不画。
 
 气象源组写法：`;` 分组（每组重推一次），`,` 组内多源（按规则原方法聚合，v5_1g 是 mean），`@hist|future|both` 替换范围
@@ -176,11 +180,26 @@ CF_SOURCES='solargis@future ; ec,gdfs@hist ; solar_southern,solar_southern_v2@bo
 
 可选源：`solar_southern`、`solar_southern_v1_2`（只有 GHI）、`solar_southern_v2`、`solargis_nuoya`（简写 `solargis`）、
 `ec_nuoya`（`ec`）、`gdfs_nuoya`（`gdfs`）。某个变量在组里的源都没有字段时（如只选 v1_2，没有 TEMP），该变量回退线上规则原字段，
-并写进日志和 meta.json。另外每次自动带一组 `baseline`：规则原样、数据用今天的，它与 online 之差就是「数据变了」的影响（`CF_NO_BASELINE='1'` 关掉）。
+并写进日志和 meta.json。另外每次自动带一组 `baseline`：规则原样，用来核对调用链（`CF_NO_BASELINE='1'` 关掉）。
 新增气象源：在 `pvcore/backtest_rules.py` 的 `SOURCES` 里加一行。
 
+**气象源检查**：每组推理时，屏幕和 `logs/` 里的推理日志都会列出四条 `general_*` 用了哪些源、在轨迹里有没有、全不全：
+
+```
+[backtest]   ===== 组 ec_nuoya@future，起报 2026-12-20 10:00:00 =====
+[backtest]     general_GHI_predict: 138/138 站完整，480 点，均值 153.2
+[backtest]         <- ec_nuoya_GHI_p1_predict: 138/138 站完整
+[backtest]     气象完整、能正常推理的站: 138/138
+```
+
+- `缺列` = 轨迹里没有这个字段；`全空` = 有列但没有值；`最少 300/480 点` = 有缺口。
+- 四条 `general_*` 只要有一个缺口，线上代码就把该站判为异常、改用不看气象的兜底模型，换气象对它不起作用。
+- 所选的源缺列，或没有一个站是完整的：该组记失败，不画。多源组（如 `ec,gdfs`）少一个源也算失败，不会拿剩下的源顶替；要那样就单写 `gdfs`。
+- 只有部分站缺：照常跑，日志告警。
+- `handle()` 没用上换进去的规则（如线上改了变量名）：该组也记失败。检查结果同时写进 meta.json 的 `runs.<起报>.checks`。
+
 **可插拔**：`multi_infer.py`、规则文件、聚合引擎都按路径加载，只用这几个名字：`MultiInfer(report_time, predict_type)`、
-`handle()`、`get_feature_store()`、模块里的 `RULES_SHORT` / `RULES_ULTRA` / `aggregate_features` / `save_ds_table`，
+`handle()`、`get_feature_store()`（换成空操作）、模块里的 `RULES_SHORT` / `RULES_ULTRA` / `aggregate_features` / `save_ds_table`，
 规则文件的 `RULES`，引擎文件的 `aggregate_features`。换模型或换脚本后只要这些名字不变就能继续跑。
 
 **不会写线上目录**：实例的输出路径全部改到 `CF_OUT`（缺省 `$OUT/backtest`），`save_ds_table` 不论传什么路径都写沙箱，
@@ -192,14 +211,14 @@ CF_SOURCES='solargis@future ; ec,gdfs@hist ; solar_southern,solar_southern_v2@bo
 ```bash
 python backtest_infer.py --out daily_out/backtest --predict-type short --report-time 2026-11-16 \
     --sources "solargis ; ec,gdfs" [--algo-home /home/nfdw/nuoya] [--infer-dir <multi_infer.py 目录>] \
-    [--jtdata-home /jtdata/products] [--rules <规则.py>] [--engine <feature_aggregation.py>] [--no-baseline] [--force]
+    [--jtdata-home /jtdata/products] [--train-root /home/nfdw/nuoya/data/train] [--rules <规则.py>] [--engine <feature_aggregation.py>] [--no-baseline] [--force]
 python backtest_infer.py --out daily_out/backtest --predict-type ultra_short --report-time "2026-11-17 00:00..23:45/15min" --sources solargis
 python3 station_analysis_short.py ... --backtest-root daily_out/backtest      # 分析脚本加这一项就画回测线
 ```
 
-产物（`--out` 下）：`input/ds_trajectory_input/…`（回测重建的 input，各组共用）、`group=<组>/ds_trajectory_pred_*`（与线上同格式）、
-`group=<组>/result/`（上报格式，仅留档）、`meta/<type>_<YYYYMMDD>.json`（组定义、实际用的规则、每次起报每组状态、路径与 multi_infer 指纹）、`logs/`。
-回测 input 与线上 input 用同一套分析侧规则聚合后再画，两条线可直接比较；想和线上推理用同一份规则，设 `WEATHER_RULES_SHORT` / `WEATHER_RULES_ULTRA`
+产物（`--out` 下）：`input/ds_trajectory_input/…`（线上第一份轨迹的副本，各组共用）、`group=<组>/ds_trajectory_pred_*`（与线上同格式）、
+`group=<组>/result/`（上报格式，仅留档）、`meta/<type>_<YYYYMMDD>.json`（组定义、实际用的规则、每次起报的轨迹文件、每组状态与气象源检查、路径与 multi_infer 指纹）、`logs/`。
+回测 input 与线上 input 用同一套分析侧规则聚合后再画；想和线上推理用同一份规则，设 `WEATHER_RULES_SHORT` / `WEATHER_RULES_ULTRA`
 （`--weather-rules`）指向 nuoya 的规则文件。
 
 ## 代码结构

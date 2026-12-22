@@ -1,4 +1,3 @@
-import hashlib
 import json
 from html.parser import HTMLParser
 from pathlib import Path
@@ -12,15 +11,18 @@ class Assets(HTMLParser):
         self.external = []
         self.data = []
         self.in_data = False
+
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if tag in ("script", "link", "img", "iframe") and (a.get("src") or a.get("href")):
             self.external.append(a)
         if tag == "script" and a.get("id") == "pv-data":
             self.in_data = True
+
     def handle_endtag(self, tag):
         if tag == "script":
             self.in_data = False
+
     def handle_data(self, s):
         if self.in_data:
             self.data.append(s)
@@ -47,7 +49,8 @@ def test_html_embeds_library_and_escapes_json(tmp_path):
     result = build_report(tmp_path, "2026-11-08", today="2026-11-11", template="classic")
     assert result.name == "广西光伏预测_起报20261108.html"
     text = result.read_text()
-    parser = Assets(); parser.feed(text)
+    parser = Assets()
+    parser.feed(text)
     assert not parser.external
     data = json.loads(''.join(parser.data))
     assert data["reports"][0]["errors"] == d["errors"]
@@ -57,7 +60,8 @@ def test_html_embeds_library_and_escapes_json(tmp_path):
 
 
 def payload_of(page):
-    parser = Assets(); parser.feed(page.read_text())
+    parser = Assets()
+    parser.feed(page.read_text())
     return json.loads(''.join(parser.data))
 
 
@@ -65,7 +69,8 @@ def test_page_contains_only_the_requested_issue_day(tmp_path):
     """网页只收一个起报日；别的日子只留准确率给趋势用，不带曲线。"""
     from pvcore.html_report import build_report
     for day in ("20261107", "20261108", "20261109"):
-        save(tmp_path, day); save(tmp_path, day, mode="ultra")
+        save(tmp_path, day)
+        save(tmp_path, day, mode="ultra")
     data = payload_of(build_report(tmp_path, "2026-11-08", today="2026-11-20"))
     nov8 = 1794096000000
     assert data["date"] == "2026-11-08"
@@ -105,7 +110,8 @@ def test_command_requires_a_date(tmp_path):
 def test_snapshot_is_hidden_until_its_target_day_is_over(tmp_path, today, expected):
     """目录里残留的提前生成的快照，不能让页面在 D+4 还没到时显示有数据。"""
     from pvcore.html_report import collect_reports
-    save(tmp_path, "20261113", win=1); save(tmp_path, "20261113", win=4)
+    save(tmp_path, "20261113", win=1)
+    save(tmp_path, "20261113", win=4)
     save(tmp_path, "20261113", mode="ultra")
     got = {"ultra" if r["mode"] == "ultra" else f"D+{r['win']}" for r in collect_reports(tmp_path, "2026-11-13", today)}
     assert got == expected
@@ -139,7 +145,8 @@ def test_empty_input_does_not_overwrite_existing_html(tmp_path):
 def test_corrupt_library_fails_instead_of_emitting_broken_page(tmp_path, monkeypatch):
     from pvcore import html_report
     save(tmp_path)
-    assets = tmp_path / "assets"; assets.mkdir()
+    assets = tmp_path / "assets"
+    assets.mkdir()
     (assets / "echarts-5.5.0.min.js").write_text("truncated")
     monkeypatch.setattr(html_report, "ASSETS", assets)
     with pytest.raises(ValueError, match="SHA256"):

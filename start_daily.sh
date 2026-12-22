@@ -44,19 +44,21 @@ export WEATHER_RULES_SHORT=''
 export WEATHER_RULES_ULTRA=''
 export WEATHER_ENGINE=''
 
-# ---- 回测重推（backtest）：用今天的数据 + 指定气象源组重推，结果以虚线画进同一张图（原线标 online），只画不打分。
+# ---- 回测重推（backtest）：换一组气象源把某次起报再推一遍，结果以虚线画进同一张图（原线标 online），只画不打分。
+# 输入是线上当时存下的轨迹：TRAIN_ROOT 下 ds_trajectory_input，每次起报取第一份，不重新取数。
+# 日志会逐组列出气象源在轨迹里有没有、全不全；缺源的组记失败、不画，不会静默走兜底模型。
 # 回测任何一步失败只在汇总里记 WARN，不影响日报和退出码。所有写出都在 CF_OUT（放在线上目录里会被拒绝），推理的输出路径全部改到这里。
 export CF_ENABLE='0'                          # 1 = 开
 export CF_PY=''                               # 能跑 multi_infer.py 的 python（需要 torch 等），空 = 同 PY
 # 气象源组：';' 分组（每组重推一次），',' 组内多源（按规则原方法聚合），'@hist|future|both' 替换范围。
 # 可选源：solar_southern  solar_southern_v1_2（只有 GHI，TEMP 回退线上字段）  solar_southern_v2  solargis_nuoya(solargis)  ec_nuoya(ec)  gdfs_nuoya(gdfs)
-# 另外每次自动带一组 baseline（规则原样、数据用今天的），与线上预测之差 = 数据变化的影响；CF_NO_BASELINE='1' 关掉。
+# 另外每次自动带一组 baseline（规则原样），应与线上预测基本重合，不重合说明调用链有问题；CF_NO_BASELINE='1' 关掉。
 export CF_SOURCES='solargis@future ; ec,gdfs@future'
 export CF_SCOPE='future'                      # 组里没写 @ 时的范围
 export CF_NO_BASELINE='0'
 export CF_ALGO_HOME='/home/nfdw/nuoya'        # 算法 home（algo/、checkpoints）
 export CF_INFER_DIR=''                        # multi_infer.py 所在目录；空 = CF_ALGO_HOME
-export CF_JTDATA_HOME='/jtdata/products'      # ODS / info.csv，只读
+export CF_JTDATA_HOME='/jtdata/products'      # 线上 jtdata 根目录，不会往里写
 export CF_RULES_SHORT=''                      # 重推用的规则文件；空 = multi_infer 自己导入的（线上 v5_1g）
 export CF_RULES_ULTRA=''
 export CF_ENGINE=''                           # 重推用的聚合引擎；空 = multi_infer 自己的

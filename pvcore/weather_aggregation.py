@@ -6,11 +6,13 @@
 异常隔离仅用于让坏行/坏规则不影响其他站点，失败输出保持 NaN。
 """
 from __future__ import annotations
+
 import importlib.util
 import os
 
 import numpy as np
 import pandas as pd
+
 from . import feature_aggregation as engine
 from . import weather_aggregation_rules_v2_1 as rules
 
@@ -27,7 +29,8 @@ def _load(path: str, name: str, attr: str):
 def configure(rules_path: str | None = None, engine_path: str | None = None) -> None:
     """按路径换规则 / 引擎；加载失败只告警，继续用当前的那份。"""
     global rules, engine
-    for path, attr, name in ((rules_path, "RULES", "_pv_weather_rules"), (engine_path, "aggregate_features", "_pv_weather_engine")):
+    for path, attr, name in ((rules_path, "RULES", "_pv_weather_rules"),
+                             (engine_path, "aggregate_features", "_pv_weather_engine")):
         if not path:
             continue
         try:
@@ -90,5 +93,3 @@ def aggregate(df: pd.DataFrame) -> pd.DataFrame:
                     part[rule['agg_output_col']] = np.nan
             parts.append(part)
         return pd.concat(parts) if parts else df
-
-

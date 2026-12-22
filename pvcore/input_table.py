@@ -15,7 +15,6 @@ from .timeseries import STEP, numeric_values, series_from_lists, series_from_lis
 CAP_COL = "cap_power_on_val"
 
 
-
 def load_input(path: str, tag: str = "input") -> pd.DataFrame | None:
     p = resolve_parquet(path, tag)
     if p is None:

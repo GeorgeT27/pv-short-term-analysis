@@ -101,7 +101,7 @@ def _station(ctx, st, win, pfx):
                     "nanwang_official_power": nw.get("nanwang_official_power", np.nan),
                     "capacity": cap if cap else np.nan, "n_points": n, "rmse_n_points": len(t),
                     "t_start": str(times_all.min()), "t_end": str(times_all.max())}
-            rec.update(power_rmse=round(rv,4), power_nrmse=prow["power_nrmse"],
+            rec.update(power_rmse=round(rv, 4), power_nrmse=prow["power_nrmse"],
                        capacity=cap, n_points=n)
             rec.update(nw)
         else:
@@ -156,7 +156,8 @@ def run_window(ctx: ShortContext, label: str, win, out_dir: str) -> dict:
     fdf = pd.DataFrame(fleet)
     sel = None
     if a.worst_only > 0 and "nanwang_official_power" in fdf and np.isfinite(fdf["nanwang_official_power"].astype(float)).any():
-        ranked = fdf[np.isfinite(fdf["nanwang_official_power"].astype(float))].sort_values("nanwang_official_power", ascending=True)
+        scored = fdf[np.isfinite(fdf["nanwang_official_power"].astype(float))]
+        ranked = scored.sort_values("nanwang_official_power", ascending=True)
         sel = set(ranked.head(a.worst_only)["station"])
         print(f"  {pfx}[worst-only] drawing {sorted(sel)}")
     imgs = 0

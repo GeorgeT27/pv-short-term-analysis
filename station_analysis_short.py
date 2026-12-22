@@ -42,7 +42,8 @@ def main():
     ap.add_argument("--metric-model-prov", default=None, help="省级伪站（站名含 province）打分模型列")
     ap.add_argument("--pred-models", default=None, help="逗号分隔，只画这些模型列（缺省全部）")
     ap.add_argument("--plot-fields", type=panels_arg, default=DEFAULT_PANELS,
-                    help="每张图画哪些 input 字段，如 'GHI = general_GHI, EC_JTKRD7RO_GHI; TEMP = general_TEMP'（预测列自动加 _predict）")
+                    help="每张图画哪些 input 字段，如 'GHI = general_GHI, EC_JTKRD7RO_GHI; TEMP = general_TEMP'"
+                         "（预测列自动加 _predict）")
     ap.add_argument("--hist-root", default=None, help="南网宽表根目录（含 YYYY-MM-DD 文件夹那层）")
     ap.add_argument("--truth-date", default=None, help="真值读哪个日期文件夹；缺省最新")
     ap.add_argument("--hist-area-id", default=None, help="区域宽表取哪个 AREAID（文件里只有一个时自动选）")
@@ -80,8 +81,8 @@ def main():
             ctx.backtest = load_short_backtest(args.backtest_root, D, pred_models)
         except Exception as e:                               # noqa: BLE001 —— 回测部分出错只告警
             print(f"  [warn] [backtest] 读回测产物失败 ({type(e).__name__}: {e}) -> 不画回测线")
-    ctx.truth = load_power_truth(args.hist_root, stations_of(ctx), D, D + pd.Timedelta(days=5) - pd.Timedelta(minutes=15), args.hist_tjlx,
-                                 area_id=args.hist_area_id, truth_date=args.truth_date)
+    ctx.truth = load_power_truth(args.hist_root, stations_of(ctx), D, D + pd.Timedelta(days=5) - pd.Timedelta(minutes=15),
+                                 args.hist_tjlx, area_id=args.hist_area_id, truth_date=args.truth_date)
     root = os.path.join(args.out_dir, f"{D:%Y%m%d}")
     all_failed = False
     for label, start, end in compute_windows(D, args.windows):

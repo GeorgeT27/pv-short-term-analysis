@@ -7,7 +7,7 @@ pvcore.backtest_rules.build_group_rules 改写的规则、经 pvcore.weather_agg
   - 气象：6 个气象源（v5_1g 字段名）各一条线 + 综合；
     综合有 online / backtest baseline / backtest <组> 三类；单个来源的 backtest 线缺省关掉。
   - 功率：online 各模型 + 每组每个模型的回测线（缺省只开打分模型与集成列）；回测功率随该组的 GHI 变化。
-  - 线上起报时历史功率最后 3 小时还没到，回测时已补齐；SolarGIS 预测上游修正过（baseline 与 online 的差别来自这里）。
+  - 回测用的是线上当时的输入，所以 baseline 与 online 重合，其余组的差别只来自换气象源。
 """
 from pathlib import Path
 import sys
@@ -60,8 +60,7 @@ RULES = {g.id: target_rules(build_group_rules(TEMPLATE, g).rules) for g in GROUP
 EMPTY = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
 
 
-def make_fetch(hist, future, n, cap, truth, revised):
-    """revised = 回测时拿到的数据：上游修正过的 SolarGIS 预测（+4%）、补齐的历史功率。"""
+def make_fetch(hist, future, n, cap, truth):
     def aggregate(name, side):
         rule = next(r for r in TEMPLATE if r["agg_output_col"] == name)
         return weather_aggregation.combine({f: fetch(Col(f), side) for f in weather_aggregation.rule_fields(rule)}, rule)
@@ -74,10 +73,7 @@ def make_fetch(hist, future, n, cap, truth, revised):
         if name.startswith("general_"):                            # online 的综合 = 线上规则聚合
             return aggregate(name, side)
         if name in ("observe_power_repaired", "observe_power", "final_power"):
-            s = pd.Series(solar(hist, n) * cap * {"observe_power": 1.02, "final_power": .98}.get(name, 1.0), index=hist)
-            if not revised:
-                s.iloc[-12:] = np.nan                               # 线上起报时最后 3 小时还没到
-            return s
+            return pd.Series(solar(hist, n) * cap * {"observe_power": 1.02, "final_power": .98}.get(name, 1.0), index=hist)
         src = FIELD_SRC.get(base)
         if src is None:
             return EMPTY
@@ -85,8 +81,7 @@ def make_fetch(hist, future, n, cap, truth, revised):
         sun = solar(grid, n + phase)
         if "_TEMP" in base:
             return pd.Series(21 + 7 * sun + dt, index=grid)
-        bump = 1.04 if revised and src == "solargis_nuoya" and name.endswith("_predict") else 1.0
-        return pd.Series(sun * 960 * gain * bump, index=grid)
+        return pd.Series(sun * 960 * gain, index=grid)
     return fetch
 
 
@@ -103,15 +98,13 @@ def generate(root, history_days=12):
                 hist = pd.date_range(I - pd.Timedelta(days=2), I, freq=Q)
                 future = pd.date_range(I + Q if mode == "short" else D,
                                        D + pd.Timedelta(days=offset + 1 if mode == "short" else 1) - Q, freq=Q)
-                online = make_fetch(hist, future, n, cap, None, revised=False)
-                bt_fetch = make_fetch(hist, future, n, cap, None, revised=True)
+                online = make_fetch(hist, future, n, cap, None)
                 # 真值：六个源的平均（含线上预测没用的 ec / gdfs）再加一点起伏 -> 换成 ec+gdfs 的组更准
                 ghi_all = pd.concat([online(Col(f + "_predict"), "future") for f in GHI_F], axis=1).mean(axis=1)
                 wobble = 1 + .06 * np.sin(np.arange(len(future)) * .3 + n)
                 truth = (ghi_all / 960 * cap * (1 + .02 * n) * wobble).reindex(future)
                 truth.loc[truth.index >= T - pd.Timedelta(days=1)] = np.nan
-                online = make_fetch(hist, future, n, cap, truth, revised=False)
-                bt_fetch = make_fetch(hist, future, n, cap, truth, revised=True)
+                online = make_fetch(hist, future, n, cap, truth)        # 回测读的是同一份输入
 
                 def power(ghi, m):
                     return (ghi.reindex(future).fillna(0) / 960 * cap * (1 + BIAS[m] + .02 * n)).clip(lower=0)
@@ -130,9 +123,9 @@ def generate(root, history_days=12):
                 for g in GROUPS:                                     # 回测功率随该组的 general_GHI_predict 变化
                     rule = next(r for r in RULES[g.id] if r["agg_output_col"] == "general_GHI_predict")
                     ghi_g = weather_aggregation.combine(
-                        {f: bt_fetch(Col(f), "future") for f in weather_aggregation.rule_fields(rule)}, rule)
+                        {f: online(Col(f), "future") for f in weather_aggregation.rule_fields(rule)}, rule)
                     bt_models[g.id] = {m: power(ghi_g, m) for m in MODELS}
-                panels = build_panels(PANELS, online, models, METRIC, Backtest(bt_fetch, bt_models, RULES))
+                panels = build_panels(PANELS, online, models, METRIC, Backtest(online, bt_models, RULES))
                 inp = pd.DataFrame([{"station": st, "timestamp_win": I, "cap_power_on_val": cap,
                                      "latitude": 22.3 + n * .34, "longitude": 107.1 + (n % 3) * .67}])
                 r, s = station_record(mode, D, offset, st, panels, inp, METRIC, ARGS,
@@ -147,7 +140,7 @@ def generate(root, history_days=12):
             write_snapshot(target / "report.json", mode, D, offset, records, series, ARGS, coverage=coverage)
     return build_report(root, ISSUE, today="2026-11-13", area="模拟数据 · 回测重推演示，非真实业务结果", notes=[
         "演示网页：全部曲线均为模拟数据，仅用于查看回测重推（backtest）的展示与开关效果。",
-        f"回测气象源组：{SOURCES}（另自动带 baseline：规则不变、数据用今天的）。",
+        f"回测气象源组：{SOURCES}（另自动带 baseline：规则不变，与 online 重合）。",
         "单站页：实线 = online；虚线 = backtest。“回测对比”一栏按组、按模型开关；每张图的名称也能单独点掉某条线。",
         "回测线只画不打分：准确率、排名与未开回测时一致。"])
 

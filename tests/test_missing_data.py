@@ -85,22 +85,23 @@ def test_all_null_ultra_model_not_fabricated_as_night_zeros(tmp_path):
 def test_short_input_without_time_column_is_unavailable(tmp_path):
     from pvcore.input_table import load_input
     p = tmp_path / 'bad.parquet'
-    pd.DataFrame({'station':['bad'], 'observe_power':[[1.]]}).to_parquet(p)
+    pd.DataFrame({'station': ['bad'], 'observe_power': [[1.]]}).to_parquet(p)
     assert load_input(str(p)) is None
 
 
 def test_unreadable_truth_station_does_not_stop_other_stations(tmp_path, monkeypatch):
     from pvcore import history_raw
     from test_history_avail_power import write_wide
-    for st in ['1','2']:
-        write_wide(str(tmp_path),'2026-11-09',st,[(1,{'V0000':'10'})])
+    for st in ['1', '2']:
+        write_wide(str(tmp_path), '2026-11-09', st, [(1, {'V0000': '10'})])
     original = history_raw._read_table
+
     def read(path, area=False):
         if '/IN/1/' in str(path):
             raise PermissionError('unreadable station')
-        return original(path,area)
-    monkeypatch.setattr(history_raw,'_read_table',read)
-    got = history_raw.load_raw_history(str(tmp_path),['plant_1','plant_2'],
-                                       '2026-11-09','2026-11-09 23:45')
-    assert got.get('plant_1',pd.Series(dtype=float)).empty
+        return original(path, area)
+    monkeypatch.setattr(history_raw, '_read_table', read)
+    got = history_raw.load_raw_history(str(tmp_path), ['plant_1', 'plant_2'],
+                                       '2026-11-09', '2026-11-09 23:45')
+    assert got.get('plant_1', pd.Series(dtype=float)).empty
     assert got['plant_2'].iloc[0] == 10

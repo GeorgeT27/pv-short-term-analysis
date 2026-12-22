@@ -6,7 +6,8 @@
                     左列历史 = 当天最早一份的整条历史 list；右列气象预测 = 各次起报 lead-1 拼接
   --predict-dir     场站、省级两个当天目录；每个目标 t 的 16 个预测来自起报 t-15min..t-4h，
                     起报只认 [--issue-start, --issue-end]（缺省 02:15–19:45），范围外记 0、范围内缺失记 NaN，
-                    画图时目标 t 在范围外（夜间）整行置 0；打分仅置零原始有效预测、排除构造零及缺失；曲线 = 16 个 lead 等权平均（南网超短期公式各 lead 等权）
+                    画图时目标 t 在范围外（夜间）整行置 0；打分仅置零原始有效预测、排除构造零及缺失；
+                    曲线 = 16 个 lead 等权平均（南网超短期公式各 lead 等权）
   --hist-root       南网宽表根目录，功率真值读最新日期文件夹
   --backtest-root   可选：backtest_infer.py 的输出目录。有就加回测线（历史 = 当天最早一份回测 input，未来 = 各次起报 lead-1，
                     预测 = 各组 16 lead 等权平均），只画不打分
@@ -53,7 +54,8 @@ def _station(st, a, D, hist_df, inputs, mats, truth, grid, win, backtest=None):
     rows = station_rows(hist_df, st)
     cap = capacity(rows)
     metric = metric_model_for(st, a.metric_model_station, a.metric_model_prov)
-    zeroed = {m: apply_night_zero(mat, D, a.issue_start, a.issue_end, preserve_missing=False) for m, mat in mats.get(st, {}).items()}
+    zeroed = {m: apply_night_zero(mat, D, a.issue_start, a.issue_end, preserve_missing=False)
+              for m, mat in mats.get(st, {}).items()}
     models = {m: lead_average(z).dropna() for m, z in zeroed.items()}
     tr = truth.get(st, EMPTY)
 
@@ -104,7 +106,8 @@ def main():
     ap.add_argument("--metric-model-prov", default=None)
     ap.add_argument("--pred-models", default=None, help="逗号分隔，只画这些模型列（缺省全部）")
     ap.add_argument("--plot-fields", type=panels_arg, default=DEFAULT_PANELS,
-                    help="每张图画哪些 input 字段，如 'GHI = general_GHI, EC_JTKRD7RO_GHI; TEMP = general_TEMP'（预测列自动加 _predict）")
+                    help="每张图画哪些 input 字段，如 'GHI = general_GHI, EC_JTKRD7RO_GHI; TEMP = general_TEMP'"
+                         "（预测列自动加 _predict）")
     ap.add_argument("--hist-root", default=None)
     ap.add_argument("--truth-date", default=None)
     ap.add_argument("--hist-area-id", default=None)
@@ -148,8 +151,8 @@ def main():
                                            keep=input_fields(a.plot_fields, "future"), pred_models=pred_models)
         except Exception as e:                               # noqa: BLE001 —— 回测部分出错只告警
             print(f"  [warn] [backtest] 读回测产物失败 ({type(e).__name__}: {e}) -> 不画回测线")
-    truth = load_power_truth(a.hist_root, stations, win[0], win[1] - pd.Timedelta(minutes=15), a.hist_tjlx, area_id=a.hist_area_id,
-                             truth_date=a.truth_date)
+    truth = load_power_truth(a.hist_root, stations, win[0], win[1] - pd.Timedelta(minutes=15), a.hist_tjlx,
+                             area_id=a.hist_area_id, truth_date=a.truth_date)
 
     out = os.path.join(a.out_dir, f"{D:%Y%m%d}")
     os.makedirs(out, exist_ok=True)
@@ -189,7 +192,8 @@ def main():
     prod = [f"station PNG x{imgs}"] if imgs else []
     for rows, name in ((power_rows, "station_power_rmse.csv"), (prov_rows, "province_power.csv")):
         if rows:
-            pd.DataFrame(rows).sort_values("nanwang_ultrashort", ascending=True, na_position="last").to_csv(os.path.join(out, name), index=False)
+            df = pd.DataFrame(rows).sort_values("nanwang_ultrashort", ascending=True, na_position="last")
+            df.to_csv(os.path.join(out, name), index=False)
             prod.append(name)
     coverage = issue_coverage(D, [r["st"] for r in html_rows], mats, a.issue_start, a.issue_end)
     write_snapshot(os.path.join(out, "report.json"), "ultra", D, 1, html_rows, html_series, a,

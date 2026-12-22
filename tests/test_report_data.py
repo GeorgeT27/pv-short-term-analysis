@@ -124,9 +124,9 @@ def test_ultra_hourly_uses_leads_not_average_curve():
     D, panels, rows, a = fixture_data()
     D += pd.Timedelta(days=1)
     idx = panels[0].lines[0].series.index
-    mat = pd.DataFrame([[0., np.nan], [0., 100.]], index=idx, columns=[1,2])
+    mat = pd.DataFrame([[0., np.nan], [0., 100.]], index=idx, columns=[1, 2])
     panels[0].lines[0].series = mat.mean(axis=1)
-    row, _ = station_record('ultra', D, 1, 'plant_test', panels, rows, 'M', a, leads={'M':mat})
+    row, _ = station_record('ultra', D, 1, 'plant_test', panels, rows, 'M', a, leads={'M': mat})
     assert row['hourlyAcc'][12] == 75.
 
 

@@ -148,9 +148,9 @@ def station_record(mode, D, offset, st, panels, rows, metric, args, leads=None):
                         station[target] = v
                         break
     power = next((p for p in panels if p.panel.row == "Power" and p.panel.side == "future"), None)
-    lines = [l for l in power.lines if getattr(l, "variant", None) != "backtest"] if power else []   # 回测线只画不打分
-    truth = next((l.series for l in lines if l.role == "truth"), EMPTY)
-    models = {l.label: l.series for l in lines if l.role in ("model", "metric_model")}
+    lines = [line for line in power.lines if getattr(line, "variant", None) != "backtest"] if power else []   # 回测线只画不打分
+    truth = next((line.series for line in lines if line.role == "truth"), EMPTY)
+    models = {line.label: line.series for line in lines if line.role in ("model", "metric_model")}
     tr = truth.reindex(grid)
     count = int(np.isfinite(tr.to_numpy(float)).sum())
     r = {"st": station, "models": list(models), "metric": metric, "grid": [millis(t) for t in grid],
@@ -198,7 +198,7 @@ def station_record(mode, D, offset, st, panels, rows, metric, args, leads=None):
 def issue_coverage(D, stations, raw_matrices, start, end):
     """Coverage of usable prediction issues, before artificial night zeroing.
 
-This does not assert file existence: an all-NaN row is also unavailable.
+    This does not assert file existence: an all-NaN row is also unavailable.
 """
     issues = pd.date_range(*issue_window(D, start, end), freq=STEP)
     rows = []
@@ -223,7 +223,8 @@ def write_snapshot(path, mode, D, offset, rows, series, args, coverage=None, err
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".report-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(clean(payload), f, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            # dumps 走 C 编码器，比 dump 快得多，输出完全一样
+            f.write(json.dumps(clean(payload), ensure_ascii=False, allow_nan=False, separators=(",", ":")))
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):

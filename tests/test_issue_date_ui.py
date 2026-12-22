@@ -3,12 +3,12 @@ import os
 import pytest
 
 
-def test_issue_date_page(tmp_path):
+def test_issue_date_page(mock_root):
     executable = os.environ.get('PV_BROWSER_EXECUTABLE')
     if not executable:
         pytest.skip('Set PV_BROWSER_EXECUTABLE for browser validation')
     from playwright.sync_api import sync_playwright
-    from demo.generate_mock_report import generate
+    from demo.generate_mock_report import build_page
     # mock 的 today 是 11-13：11-07 三类齐全；11-10 只跑了 D+1；11-11 的 D+4 是 11-15，还没到。
     cases = {'2026-11-07': {'short', 'medium', 'ultra'}, '2026-11-10': {'short'}, '2026-11-11': {'short', 'ultra'}}
     with sync_playwright() as p:
@@ -17,7 +17,7 @@ def test_issue_date_page(tmp_path):
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         for day, present in cases.items():
-            page.goto(generate(tmp_path / day, day, template='classic').as_uri())
+            page.goto(build_page(mock_root, day, template='classic').as_uri())
             assert page.locator('#date').inner_text() == day
             assert page.locator('#mode').input_value() == 'short'
             cards = page.locator('#tasks button')

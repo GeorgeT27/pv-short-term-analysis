@@ -1,8 +1,8 @@
-"""分析侧读回测重推（backtest_infer.py）的产物：meta、回测重建的 input、各组的预测。只读，不依赖推理环境。
+"""分析侧读回测重推（backtest_infer.py）的产物：meta、线上第一份轨迹的副本、各组的预测。只读，不依赖推理环境。
 
 目录（--backtest-root 即 runner 的 --out）：
   meta/<short|ultra_short>_<YYYYMMDD>.json                       组顺序、每次起报每组状态、area
-  input/ds_trajectory_input/area=…/predict_type=…/date=D/       回测重建的 input（与线上同格式，按本项目规则聚合后画）
+  input/ds_trajectory_input/area=…/predict_type=…/date=D/       线上第一份轨迹的副本（按本项目规则聚合后画）
   group=<组>/ds_trajectory_pred_<type>_{station,prov}/…/date=D/  各组预测（与线上 ds 预测同格式）
 任何一步读不到只 [warn] 并少画对应的线，返回 None / 空，不影响线上部分。
 """

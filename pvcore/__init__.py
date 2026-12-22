@@ -24,6 +24,7 @@
   html_report     把一个起报日的 report.json 打包成离线网页（只用标准库）
   timeseries      list 展平、时间掩码、对齐
   backtest_rules  回测重推：解析气象源组（--sources），改写 general_GHI / general_TEMP（及 _predict）规则的字段（只用标准库）
+  backtest_input  回测重推的输入：取线上第一份轨迹、检查每组气象源在不在 / 全不全
   backtest_runner 回测重推：在模型环境里按路径加载 multi_infer.py，输出全部改写到沙箱，逐起报逐组调用 handle()（只用标准库）
   backtest        分析侧读回测产物（meta / 回测 input / 各组预测），给面板加 online / backtest 线
 

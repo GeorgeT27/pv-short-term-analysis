@@ -3,7 +3,7 @@
 有回测重推（backtest）数据时，原线标 variant="online"，回测线 variant="backtest"：
   - 聚合目标列（general_GHI / general_TEMP 及 _predict）：每个气象源组一条（group=组名，baseline 在前），
     按该组的规则（meta.json 里的 groups.<组>.rules）对回测 input 的源字段重新聚合；
-  - 其他 input 列（单个气象源等协变量）：一条同色虚线（group=None，aux=True，数据修正的影响；PNG 不画）；
+  - 其他 input 列（单个气象源等协变量）：一条同色虚线（group=None，aux=True，线上后来刷新过轨迹时才与 online 不同；PNG 不画）；
   - Power 历史面板加 observe_power_repaired 的回测线；预测面板每组每个模型一条回测线。
 回测线只画不打分：打分、舰队、CSV 只看 variant != "backtest" 的线。
 """
@@ -22,7 +22,8 @@ from . import weather_aggregation
 ONLINE, BACKTEST = "online", "backtest"
 BT_POWER_COL = "observe_power_repaired"           # 回测的历史功率（模型实际吃进去的那一列）
 ENSEMBLE_COL = "observe_power_predict_update"     # 编排的集成列
-BT_COLORS = ("#000000", "#0b7285", "#e8590c", "#c2255c", "#5c940d", "#5f3dc4", "#868e96", "#a61e4d")  # 与 report_v2.html 的 BTC 一致
+# 回测组颜色，与 report_v2.html 的 BTC 一致
+BT_COLORS = ("#000000", "#0b7285", "#e8590c", "#c2255c", "#5c940d", "#5f3dc4", "#868e96", "#a61e4d")
 EMPTY = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
 
 
@@ -34,7 +35,7 @@ class Line:
     color: str | None = None
     ls: str = "-"
     variant: str | None = None  # None（没有回测数据）| "online" | "backtest"
-    group: str | None = None    # 回测线的气象源组（baseline = 规则不变、数据用今天的）
+    group: str | None = None    # 回测线的气象源组（baseline = 规则不变）
     aux: bool = False           # 回测的协变量线：网页里可开，PNG 不画
 
     @property
@@ -180,7 +181,7 @@ def build_panels_or_skip_backtest(panels, fetch, models: dict, metric: str | Non
 
 
 def online_lines(lines) -> list[Line]:
-    return [l for l in lines if l.variant != BACKTEST]
+    return [line for line in lines if line.variant != BACKTEST]
 
 
 def _nonempty(s: pd.Series) -> bool:

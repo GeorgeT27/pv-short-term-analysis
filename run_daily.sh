@@ -4,7 +4,7 @@
 #   短期·历史更新 起报日 T-5   更新 D+1、补充 D+4
 #   超短期        起报日 T-1
 # 任一任务失败不影响其余任务；结尾打印汇总，有失败则退出码 1。
-# CF_ENABLE=1 时先用 backtest_infer.py 回测重推（今天的数据 + 指定气象源组），再把回测线画进同一张图；
+# CF_ENABLE=1 时先用 backtest_infer.py 回测重推（线上当时的轨迹 + 指定气象源组），再把回测线画进同一张图；
 # 回测任何一步失败只记 WARN，不影响分析任务，也不影响退出码。
 # 这里只更新 short/ 与 ultra/ 文件夹，不出网页。看某个起报日：python3 generate_report.py --out-dir <OUT> --date YYYY-MM-DD
 # 下面 CONFIG 均可用同名环境变量覆盖，例：TODAY=2026-11-11 HIST_ROOT=/data/qy/63/1002 ./run_daily.sh
@@ -77,7 +77,7 @@ backtest_task() {   # backtest_task <short|ultra_short> <起报日> <起报时�
     # shellcheck disable=SC2086
     "${limit[@]}" "$CF_PY" backtest_infer.py --out "$CF_OUT" --predict-type "$pt" --report-time "$@" \
         --sources "$CF_SOURCES" --cf-scope "$CF_SCOPE" "${base[@]}" \
-        --algo-home "$CF_ALGO_HOME" --jtdata-home "$CF_JTDATA_HOME" \
+        --algo-home "$CF_ALGO_HOME" --jtdata-home "$CF_JTDATA_HOME" --train-root "$TRAIN_ROOT" \
         ${CF_INFER_DIR:+--infer-dir "$CF_INFER_DIR"} ${CF_LOG_DIR:+--log-dir "$CF_LOG_DIR"} \
         ${rules:+--rules "$rules"} ${CF_ENGINE:+--engine "$CF_ENGINE"} $CF_EXTRA_ARGS
     local rc=$?

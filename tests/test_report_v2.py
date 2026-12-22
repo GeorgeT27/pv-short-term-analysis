@@ -11,20 +11,20 @@ def _payload(path):
     return html, json.loads(re.search(r'<script id="pv-data" type="application/json">(.*?)</script>', html, re.S).group(1))
 
 
-def test_v2_is_default_and_self_contained(tmp_path):
-    from demo.generate_mock_report import generate
+def test_v2_is_default_and_self_contained(mock_root):
+    from demo.generate_mock_report import build_page
     from pvcore.html_report import DEFAULT_TEMPLATE, build_report
     assert DEFAULT_TEMPLATE == "v2"
-    html, data = _payload(generate(tmp_path))
+    html, data = _payload(build_page(mock_root))
     assert "echarts" not in html.lower() and "<!-- REPORT_DATA -->" not in html
     assert "样稿演示" not in html and data["date"] == "2026-11-07"
     with pytest.raises(ValueError, match="模板"):
-        build_report(tmp_path, "2026-11-07", today="2026-11-13", template="nope")
+        build_report(mock_root, "2026-11-07", today="2026-11-13", template="nope")
 
 
-def test_backtest_demo_payload_has_online_baseline_and_group_lines(tmp_path):
-    from demo.generate_backtest_demo import GROUPS, generate
-    _, data = _payload(generate(tmp_path, history_days=2))
+def test_backtest_demo_payload_has_online_baseline_and_group_lines(backtest_page):
+    from demo.generate_backtest_demo import GROUPS
+    _, data = _payload(backtest_page)
     short = next(r for r in data["reports"] if r["mode"] == "short" and r["win"] == 1)
     st = next(iter(short["series"].values()))
     ghi = st["future"]["GHI"]
@@ -36,14 +36,13 @@ def test_backtest_demo_payload_has_online_baseline_and_group_lines(tmp_path):
     assert all("backtest" not in m for m in row["models"])            # 回测线不打分
 
 
-def test_v2_backtest_controls_in_browser(tmp_path):
+def test_v2_backtest_controls_in_browser(mock_root, backtest_page):
     executable = os.environ.get("PV_BROWSER_EXECUTABLE")
     if not executable:
         pytest.skip("Set PV_BROWSER_EXECUTABLE for browser validation")
     from playwright.sync_api import sync_playwright
-    from demo.generate_backtest_demo import generate
-    from demo.generate_mock_report import generate as plain
-    page_bt, page_plain = generate(tmp_path / "bt", history_days=2), plain(tmp_path / "plain")
+    from demo.generate_mock_report import build_page
+    page_bt, page_plain = backtest_page, build_page(mock_root)
     keys = "bs=>bs.map(b=>(b.getAttribute('aria-pressed')==='false'?'-':'+')+b.textContent)"
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=executable, headless=True)
@@ -74,5 +73,48 @@ def test_v2_backtest_controls_in_browser(tmp_path):
         page.wait_for_selector("#s0 .key")
         assert page.query_selector("#sbt .btbar") is None
         assert not any("online" in k for k in page.eval_on_selector_all("#s0 .key button[data-i]", keys))
+        assert errors == []
+        browser.close()
+
+
+def test_hourly_loss_share():
+    from pvcore.html_report import _hourly_loss
+    grid = [h * 3600000 for h in range(24)]
+    row = {"metric": "M", "grid": grid, "by": {"M": {"loss": [None] * 10 + [1.0, 3.0] + [0.0] * 12}}}
+    share = _hourly_loss(row)
+    assert share[10] == 0.25 and share[11] == 0.75 and sum(share) == 1
+    row["by"]["M"]["loss"] = [0.0] * 24
+    assert _hourly_loss(row) == [0.0] * 24                             # 全天没有失分
+    row["by"]["M"]["loss"] = [None] * 24
+    assert _hourly_loss(row) is None and _hourly_loss({**row, "metric": None}) is None   # 没有逐点失分
+
+
+def test_v2_loss_hours_and_better_model_hint_in_browser(mock_root):
+    """失分时段、“换个模型更准”都要真的显示出来；有误差的站不能写成“全天没有失分”。"""
+    executable = os.environ.get("PV_BROWSER_EXECUTABLE")
+    if not executable:
+        pytest.skip("Set PV_BROWSER_EXECUTABLE for browser validation")
+    from playwright.sync_api import sync_playwright
+    from demo.generate_mock_report import build_page
+    page_path = build_page(mock_root)
+    _, data = _payload(page_path)
+    rows = [r for rep in data["reports"] for r in rep["rows"]]
+    assert all("loss" not in s and "leadLoss" not in s for r in rows for s in r["by"].values())
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=executable, headless=True)
+        page = browser.new_page(offline=True, viewport={"width": 1440, "height": 1000})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(page_path.as_uri() + "#day")
+        page.wait_for_selector("#c1 svg")
+        assert "失分最多的是" in page.inner_text(".lead")
+        tiles = page.eval_on_selector_all(".tile", "els => els.map(e => e.textContent)")
+        assert any("时失分最多" in x for x in tiles) and not any("全天没有失分" in x for x in tiles)
+        hints = []
+        page.goto(page_path.as_uri() + "#station")
+        for i in range(page.eval_on_selector("#ss", "s => s.options.length")):
+            page.select_option("#ss", index=i)
+            hints.append(page.inner_text(".lead"))
+        assert any("更准，" in h for h in hints)
         assert errors == []
         browser.close()

@@ -10,7 +10,7 @@ import tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from .report_analytics import DAY as DAY_MS, build_analytics, target
+from .report_analytics import build_analytics, target
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 HISTORY_DAYS = 14                                  # 逐日趋势最多画几个起报日（含所选当天）
@@ -27,6 +27,22 @@ def _numbers(values):
     if not isinstance(values, list):
         raise ValueError("expected numeric array")
     return [v if _number(v) else None for v in values]
+
+
+def _losses(values):
+    return [v if _number(v) and v >= 0 else None for v in values]
+
+
+def _hourly_loss(row):
+    """打分模型每小时占全天失分的比例（24 个数，网页“失分时段”用）。没有逐点失分 -> None；全天没有失分 -> 全 0。"""
+    loss = row["by"].get(row["metric"], {}).get("loss")
+    if not loss or len(loss) != len(row["grid"]) or all(v is None for v in loss):
+        return None
+    hours = [0.0] * 24
+    for t, v in zip(row["grid"], loss):
+        hours[int(t // 3600000) % 24] += v or 0
+    total = sum(hours)
+    return [round(v / total, 4) for v in hours] if total else hours
 
 
 def _station_row(row):
@@ -53,8 +69,9 @@ def _station_row(row):
         for k in ("acc", "nrmse", "bias", "rmse"):
             if not _number(score.get(k)):
                 score[k] = None
-        score["loss"] = [v if _number(v) and v >= 0 else None for v in score.get("loss", [])] if isinstance(score.get("loss"), list) else None
-        score["leadLoss"] = [[v if _number(v) and v >= 0 else None for v in part] if isinstance(part, list) else [] for part in score.get("leadLoss", [])] if isinstance(score.get("leadLoss"), list) else None
+        score["loss"] = _losses(score["loss"]) if isinstance(score.get("loss"), list) else None
+        score["leadLoss"] = ([_losses(part) if isinstance(part, list) else [] for part in score["leadLoss"]]
+                             if isinstance(score.get("leadLoss"), list) else None)
         for field in ("n", "leadN", "leadTotal", "rmseN"):
             if not _number(score.get(field)) or score[field] < 0:
                 score[field] = 0
@@ -85,7 +102,8 @@ def _station_series(value):
         for name, lines in (panels.items() if isinstance(panels, dict) else []):
             result[side][name] = []
             for line in lines if isinstance(lines, list) else []:
-                if not isinstance(line, dict) or not isinstance(line.get("name"), str) or not isinstance(line.get("data"), list) or line["name"] in REMOVED_LINES:
+                if (not isinstance(line, dict) or not isinstance(line.get("name"), str)
+                        or not isinstance(line.get("data"), list) or line["name"] in REMOVED_LINES):
                     continue
                 points = [[p[0], p[1] if _number(p[1]) else None] for p in line["data"]
                           if isinstance(p, list) and len(p) == 2 and _number(p[0])]
@@ -202,9 +220,11 @@ def build_report(out_dir, issue_date, area="province_guangxi_solar", today=None,
               for n in range(1 - HISTORY_DAYS, 4) if n}
     nearby[0] = reports
     analytics = build_analytics([r for n in sorted(nearby) for r in nearby[n]])
-    for score in (s for r in reports for row in r["rows"] for s in row["by"].values()):
-        score.pop("loss", None)                    # 逐点损失只供上面的统计用，不进网页
-        score.pop("leadLoss", None)
+    for row in (row for r in reports for row in r["rows"]):
+        row["hourlyLoss"] = _hourly_loss(row)
+        for score in row["by"].values():           # 逐点损失只供统计用，不进网页
+            score.pop("loss", None)
+            score.pop("leadLoss", None)
     history = [_history(r) for n in sorted(nearby) if n <= 0 for r in nearby[n]]
     classic = template == "classic"
     js = model = ""
