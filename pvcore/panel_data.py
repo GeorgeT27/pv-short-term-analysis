@@ -156,8 +156,12 @@ def build_panels(panels, fetch, models: dict, metric: str | None, backtest: Back
                     lines += _bt_models(backtest, metric)
             elif isinstance(item, Col):
                 s = fetch(item, p.side)
-                if item.source == GHI_REAL and not _nonempty(s):       # 省级、缺文件的站：不留一条空线
+                if item.source == GHI_REAL and not _nonempty(s):       # 缺文件、缺站：不留一条空线
                     continue
+                if item.source == GHI_REAL and p.side == "hist":       # 和输入里的历史一样长
+                    idx = [line.series.index for line in online_lines(lines) if _nonempty(line.series)]
+                    if idx:
+                        s = s[(s.index >= min(i.min() for i in idx)) & (s.index <= max(i.max() for i in idx))]
                 online = item.source == "input"
                 lines.append(Line(item.label or item.name, s if s is not None else EMPTY, item.role, item.color, item.ls,
                                   variant if online else None))

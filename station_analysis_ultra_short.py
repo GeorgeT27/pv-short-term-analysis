@@ -9,7 +9,7 @@
                     画图时目标 t 在范围外（夜间）整行置 0；打分仅置零原始有效预测、排除构造零及缺失；
                     曲线 = 16 个 lead 等权平均（南网超短期公式各 lead 等权）
   --hist-root       南网宽表根目录，功率真值读最新日期文件夹
-  --ghi-real-root   可选：场站实测 GHI（final_ghi，读当天那份），画进 GHI 图的右侧，只画不打分
+  --ghi-real-root   可选：场站实测 GHI（final_ghi，一天一个文件），画进 GHI 图的历史 7 天和预测侧，只画不打分
   --backtest-root   可选：backtest_infer.py 的输出目录。有就加回测线（历史 = 当天最早一份回测 input，未来 = 各次起报 lead-1，
                     预测 = 各组 16 lead 等权平均），只画不打分
 指标：power_rmse / power_nrmse 用平均曲线对真值（--drop-night 生效）；nanwang_ultrashort 按公式逐 lead 算，
@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 from pvcore.backtest import load_ultra_backtest
-from pvcore.ghi_real import load_ghi_real
+from pvcore.ghi_real import HIST, load_ghi_real, split_side
 from pvcore.history_raw import is_area_station, load_power_truth
 from pvcore.input_table import CAP_COL, capacity, col_series, station_rows
 from pvcore.metrics import nanwang_ultrashort, rmse
@@ -65,7 +65,7 @@ def _station(st, a, D, hist_df, inputs, mats, truth, grid, win, backtest=None, g
         if col.source == "power_truth":
             return tr
         if col.source == "ghi_real":
-            return (ghi_real or {}).get(st, EMPTY)
+            return split_side((ghi_real or {}).get(st, EMPTY), side, rows["timestamp_win"].max() if len(rows) else D, D)
         return col_series(rows, col.name, "hist") if side == "hist" else lead1_series(inputs, st, col.name)
 
     bt = None
@@ -161,7 +161,7 @@ def main():
     ghi_real = {}
     if a.ghi_real_root:
         a.plot_fields = with_ghi_real(a.plot_fields)
-        ghi_real = load_ghi_real(a.ghi_real_root, stations, win[0], win[1] - pd.Timedelta(minutes=15))
+        ghi_real = load_ghi_real(a.ghi_real_root, stations, inputs[0][0] - HIST, win[1] - pd.Timedelta(minutes=15))
 
     out = os.path.join(a.out_dir, f"{D:%Y%m%d}")
     os.makedirs(out, exist_ok=True)

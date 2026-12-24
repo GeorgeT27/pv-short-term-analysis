@@ -5,7 +5,7 @@
   --input           线上 ds_trajectory_input（原始气象格点字段，读入后按 pvcore/weather_aggregation_rules_v2_1 聚合出 general_*）
   --predict         ds 预测，场站一份、省级一份（目录或文件），模型列可以不同
   --hist-root       南网宽表根目录，功率真值读最新日期文件夹（--truth-date 可覆盖）
-  --ghi-real-root   可选：场站实测 GHI（final_ghi，一天一个文件），画进 GHI 图的预测侧，只画不打分
+  --ghi-real-root   可选：场站实测 GHI（final_ghi，一天一个文件），画进 GHI 图的历史 7 天和预测侧，只画不打分
   --backtest-root   可选：backtest_infer.py 的输出目录。有就在每张图上加回测线（原线标 online，回测线同色虚线），只画不打分
 每站一张图，画哪些字段由 --plot-fields 决定（缺省 GHI / TEMP / Power × 历史 / 未来）。
 数据缺失只降级（断线 / no data / 跳过该站）；只有 --input 整份读不到才退出码 1。
@@ -19,7 +19,7 @@ import sys
 import pandas as pd
 
 from pvcore.backtest import load_short_backtest
-from pvcore.ghi_real import load_ghi_real
+from pvcore.ghi_real import HIST, load_ghi_real
 from pvcore.history_raw import load_power_truth
 from pvcore.input_table import load_input
 from pvcore.panels import DEFAULT_PANELS, panels_arg, warn_missing, with_ghi_real
@@ -87,9 +87,9 @@ def main():
     ctx.truth = load_power_truth(args.hist_root, stations_of(ctx), D, D + pd.Timedelta(days=5) - pd.Timedelta(minutes=15),
                                  args.hist_tjlx, area_id=args.hist_area_id, truth_date=args.truth_date)
     windows = compute_windows(D, args.windows)
-    if args.ghi_real_root:                                   # 从首个预测点 10:15 到最后一个窗口结束
+    if args.ghi_real_root:                                   # 从起报前 7 天到最后一个窗口结束
         ctx.panels = with_ghi_real(ctx.panels)
-        ctx.ghi_real = load_ghi_real(args.ghi_real_root, stations_of(ctx), D + ISSUE_OFFSET,
+        ctx.ghi_real = load_ghi_real(args.ghi_real_root, stations_of(ctx), D + ISSUE_OFFSET - HIST,
                                      max(end for _, _, end in windows) - pd.Timedelta(minutes=15))
     root = os.path.join(args.out_dir, f"{D:%Y%m%d}")
     all_failed = False

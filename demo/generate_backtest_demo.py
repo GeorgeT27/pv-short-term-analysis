@@ -71,7 +71,7 @@ def make_fetch(hist, future, n, cap, truth, ghi_real=None):
         if col.source == "power_truth":
             return truth
         if col.source == "ghi_real":
-            return EMPTY if ghi_real is None else ghi_real
+            return EMPTY if ghi_real is None else ghi_real[side]
         if name.startswith("general_"):                            # online 的综合 = 线上规则聚合
             return aggregate(name, side)
         if name in ("observe_power_repaired", "observe_power", "final_power"):
@@ -106,7 +106,9 @@ def generate(root, history_days=12):
                 wobble = 1 + .06 * np.sin(np.arange(len(future)) * .3 + n)
                 truth = (ghi_all / 960 * cap * (1 + .02 * n) * wobble).reindex(future)
                 truth.loc[truth.index >= T - pd.Timedelta(days=1)] = np.nan
-                real = (ghi_all * wobble).where(truth.notna()) if n < 4 else EMPTY    # 省级没有实测 GHI
+                real = {"future": (ghi_all * wobble).where(truth.notna()),
+                        "hist": pd.concat([online(Col(f), "hist") for f in GHI_F], axis=1).mean(axis=1)
+                                * (1 + .06 * np.sin(np.arange(len(hist)) * .3 + n))}
                 online = make_fetch(hist, future, n, cap, truth, real)        # 回测读的是同一份输入
 
                 def power(ghi, m):

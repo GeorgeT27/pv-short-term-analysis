@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from .ghi_real import split_side
 from .history_raw import is_area_station
 from .input_table import capacity, col_series, station_rows
 from .metrics import scoring_prediction, flag_outliers, nanwang_factor_row, rmse
@@ -23,6 +24,7 @@ from .report_data import station_record, write_snapshot
 from .timeseries import _aligned, sanitize
 
 WINDOW_OFFSETS = {"D+1": 1, "D+4": 4}
+STEP = pd.Timedelta(minutes=15)
 ISSUE_OFFSET = pd.Timedelta(hours=10, minutes=15)          # 短期首个预测点 = 起报 D 10:00 + 15min
 EMPTY = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
 
@@ -69,7 +71,8 @@ def _station(ctx, st, win, pfx):
         if col.source == "power_truth":
             return truth
         if col.source == "ghi_real":
-            return ctx.ghi_real.get(st, EMPTY)
+            D = ctx.report_day
+            return split_side(ctx.ghi_real.get(st, EMPTY), side, D + ISSUE_OFFSET - STEP, D + ISSUE_OFFSET)
         return col_series(rows, col.name, side)
 
     bt = None

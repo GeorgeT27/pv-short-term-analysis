@@ -35,7 +35,7 @@ def test_reads_each_day_of_the_window_and_maps_station_ids(tmp_path, capsys):
         write_day(tmp_path, d, ids=(1358, 6138))
     got = load_ghi_real(str(tmp_path), ["plant_guangfu1358", "plant_x9999", PROV], "2026-12-22 10:15", "2026-12-23 23:45")
     s = got["plant_guangfu1358"]
-    assert list(got) == ["plant_guangfu1358"]
+    assert list(got) == ["plant_guangfu1358", PROV]
     assert (s.index[0], s.index[-1], len(s)) == (pd.Timestamp("2026-12-22 10:15"), pd.Timestamp("2026-12-23 23:45"), 55 + 96)
     assert s["2026-12-22 23:45"] == 2200 + 1358 and s["2026-12-23 00:00"] == 2300 + 1358
     log = capsys.readouterr().out
@@ -92,22 +92,45 @@ def test_problems_only_warn(tmp_path, capsys):
     assert "不存在" in log and "20261219" in log and "20261223" in log and "final_ghi" in log and "cannot read" in log
 
 
-def test_line_is_added_only_to_ghi_future_panels():
+def test_province_is_mean_of_stations_that_have_a_value(tmp_path):
+    path = write_day(tmp_path, "2026-12-23", ids=(10, 20, 60))
+    df = pd.read_parquet(path)
+    df.loc[(df["station_id"] == 60) & (df["dtime"] == "2026-12-23 12:00"), "final_ghi"] = np.nan
+    df.to_parquet(path)
+    s = load_ghi_real(str(tmp_path), ["plant_10", PROV], "2026-12-23", "2026-12-23 23:45")[PROV]
+    assert (len(s), s["2026-12-23 11:45"], s["2026-12-23 12:00"]) == (96, 2330, 2315)
+
+
+def test_history_is_as_long_as_the_input_history():
+    t = pd.date_range("2026-12-20", periods=960, freq="15min")
+    real, inp = pd.Series(1., index=t), pd.Series(2., index=t[300:500])
+    p = next(p for p in build_panels(with_ghi_real(make_panels()), lambda c, _: real if c.source == "ghi_real" else inp, {}, None)
+             if (p.panel.row, p.panel.side) == ("GHI", "hist"))
+    line = next(x for x in p.lines if x.label == "ghi_real")
+    assert (line.series.index[0], line.series.index[-1]) == (t[300], t[499])
+
+
+def test_line_is_added_to_both_sides_of_ghi_panels_only():
     panels = with_ghi_real(make_panels("GHI = general_GHI; 辐照 = GHI_SOLARGIS; TEMP = general_TEMP"))
     assert [(p.row, p.side) for p in panels if any(getattr(c, "source", "") == "ghi_real" for c in p.lines)] \
-        == [("GHI", "future"), ("辐照", "future")]
+        == [("GHI", "hist"), ("GHI", "future"), ("辐照", "hist"), ("辐照", "future")]
 
 
 def test_scripts_write_ghi_real_into_report_json(tmp_path):
     """D+1 / D+4 / 超短期各自读到窗口对应的那几天。"""
     D, out, root = pd.Timestamp("2026-12-19"), tmp_path / "out", tmp_path / "ghi"
-    for d in pd.date_range(D, periods=5):
+    for d in pd.date_range(D - pd.Timedelta(days=7), periods=12):
         write_day(str(root), d)
     short = write_inputs(tmp_path, "short", [D + pd.Timedelta(hours=10)], 480)
     ultra = write_inputs(tmp_path, "ultra", pd.date_range(D + pd.Timedelta("2h15min"), periods=3, freq="15min"), 16)
-    logs = [run("station_analysis_short.py", "--input", short, "--date", "2026-12-19", "--ghi-real-root", root,
+    for p in [*short.glob("*.parquet"), *ultra.glob("*.parquet")]:                  # 输入里带 7 天历史
+        df = pd.read_parquet(p)
+        df["GHI_SOLARGIS"] = [[400.] * 672]
+        df.to_parquet(p)
+    fields = "GHI = GHI_SOLARGIS; TEMP = general_TEMP"
+    logs = [run("station_analysis_short.py", "--plot-fields", fields, "--input", short, "--date", "2026-12-19", "--ghi-real-root", root,
                 "--out-dir", out / "short", "--no-plots", "--no-fleet"),
-            run("station_analysis_ultra_short.py", "--input-dir", ultra, "--date", "2026-12-19", "--ghi-real-root", root,
+            run("station_analysis_ultra_short.py", "--plot-fields", fields, "--input-dir", ultra, "--date", "2026-12-19", "--ghi-real-root", root,
                 "--out-dir", out / "ultra", "--no-plots")]
     assert [c for c, _ in logs] == [0, 0], logs
     for path, days in (("short/20261219/D+1", [19, 20]), ("short/20261219/D+4", [19, 20, 21, 22, 23]), ("ultra/20261219", [19])):
@@ -117,4 +140,9 @@ def test_scripts_write_ghi_real_into_report_json(tmp_path):
         v = np.array([p[1] for p in line["data"]], float)
         assert line["role"] == "truth" and sorted(set(t.day)) == days
         assert (v == t.day * 100 + 1).all()
-        assert not any(x["name"] == "ghi_real" for x in s["hist"]["GHI"] + s["future"]["TEMP"])
+        assert not any(x["name"] == "ghi_real" for x in s["hist"]["TEMP"] + s["future"]["TEMP"])
+        h = next(x for x in s["hist"]["GHI"] if x["name"] == "ghi_real")["data"]
+        ht = pd.to_datetime([q[0] for q in h], unit="ms")
+        issue = D + pd.Timedelta("2h15min" if path.startswith("ultra") else "10h")
+        assert (len(h), ht[0], ht[-1]) == (672, issue - pd.Timedelta(days=7) + pd.Timedelta(minutes=15), issue)
+        assert [q[1] for q in h] == list(ht.day * 100. + 1)

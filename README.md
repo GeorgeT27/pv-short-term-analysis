@@ -36,7 +36,7 @@ METRIC_MODEL_STATION_ULTRA=TransformersAdaptedTimesFM3Model METRIC_MODEL_PROV_UL
 | `TRAIN_ROOT` | `/home/nfdw/nuoya/data/train` | 线上 input / 预测根目录（只读） |
 | `AREA` | `province_guangxi_solar` | 区域分区名 |
 | `HIST_ROOT` | 空（必填） | 南网宽表根目录；空则只告警，只画预测、不打分 |
-| `GHI_REAL_ROOT` | `/jtdata/products/govern_data/ghi` | 场站实测 GHI 根目录；设成空 = 不画。缺文件只告警 |
+| `GHI_REAL_ROOT` | `/jtdata/products/govern_data/ghi` | 实测 GHI 根目录；设成空 = 不画。缺文件只告警 |
 | `OUT` | `daily_out` | 输出目录 |
 | `METRIC_MODEL_STATION_SHORT` / `_PROV_SHORT` / `_STATION_ULTRA` / `_PROV_ULTRA` | 见脚本 | 打分模型列名 |
 | `TODAY` | 北京时间当天 | 运行日期，补跑某天用 |
@@ -77,7 +77,7 @@ METRIC_MODEL_STATION_ULTRA=TransformersAdaptedTimesFM3Model METRIC_MODEL_PROV_UL
 - 历史 list 反向（`list[-1]` 落在 `timestamp_win`），预测 list 正向（首元素落在 `timestamp_win + 15min`）。
 - input 读入后自动按 `pvcore/weather_aggregation_rules_v2_1.py` 聚合：先把 GDFS、EC 各自 9 个格点取中位数，再与 SolarGIS 取中位数得到 `general_GHI` / `general_TEMP`，预测列同名加 `_predict`。不用单独运行这个文件。
 - 容量用 input 的 `cap_power_on_val`（不再需要 info.csv）。
-- 实测 GHI：`{GHI_REAL_ROOT}/{YYYYMMDD}/guangxi_{YYYYMMDD}_plants_ghi.parquet` 的 `final_ghi`，按 `station_id` 对应场站，画进 GHI 图的预测侧（网页叫“实测”），只画不打分。短期从 D 10:15 画到窗口结束，跨几天读几天的文件（D+1 两份，D+4 五份）；超短期读当天一份。省级没有对应数据，不画。已出过的旧报告要重跑分析才有这条线。
+- 实测 GHI：`{GHI_REAL_ROOT}/{YYYYMMDD}/guangxi_{YYYYMMDD}_plants_ghi.parquet` 的 `final_ghi`，按 `station_id` 对应场站，画进 GHI 图的历史侧和预测侧（网页叫“实测”，历史部分选“加上历史”才显示），只画不打分。从起报前 7 天读到窗口结束，一天一份；历史部分和输入里的历史一样长。省级用文件里全部场站的平均：每个时刻只算有值的站，不按容量加权。已出过的旧报告要重跑分析才有这条线。
 - 南网宽表：`{HIST_ROOT}/{YYYY-MM-DD}/IN/{plantid}/DQYC_IN_HISTORY_AVAIL_POWER_WIDE.txt`；站名含 `province` 的区域伪站读 `IN/DQYC_AREA_IN_HISTORY_AVAIL_POWER_WIDE.txt`（`--hist-area-id` 选 AREAID）。宽表累积，最新文件夹含全部历史；`--truth-date` 可指定别的文件夹。`--hist-tjlx`：0 调度端 / 1 场站端（缺省）/ 2 限电标志。
 
 ## 每站图：每行一个变量，左历史、右未来

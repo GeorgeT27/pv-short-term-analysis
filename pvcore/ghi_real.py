@@ -1,8 +1,8 @@
 """场站实测 GHI：{root}/{YYYYMMDD}/guangxi_{YYYYMMDD}_plants_ghi.parquet 的 final_ghi，一天一个文件。
 
-只画不打分。预测窗口跨几天就读几天的文件：12-22 起报的 D+1 读 12-22、12-23 两份，12-19 起报的 D+4 读 12-19 到 12-23，
-超短期只读当天。文件 / 列 / 站点缺了只打 [warn] 并少画对应的一段，不影响其余部分。
-省级伪站在文件里没有对应的行，不画。
+只画不打分。从起报前 7 天读到预测窗口结束，一天一份：12-22 起报的 D+1 读 12-15 到 12-23，12-19 起报的 D+4 读
+12-12 到 12-23，12-23 的超短期读 12-16 到 12-23。文件 / 列 / 站点缺了只打 [warn] 并少画对应的一段，不影响其余部分。
+省级伪站在文件里没有对应的行，用文件里全部场站的平均（每个时刻只算有值的站，不按容量加权）。
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from .history_raw import is_area_station, station_to_plant_id
 
 FILENAME = "guangxi_{ymd}_plants_ghi.parquet"
 VALUE, TIME, IDS = "final_ghi", "dtime", ("station_id", "PlantID")
+HIST = pd.Timedelta(days=7)                        # 历史图往起报前画多久
 
 
 def day_path(root, day) -> str:
@@ -41,6 +42,11 @@ def _read_day(path) -> pd.DataFrame | None:
     return pd.DataFrame({"id": df[sid].astype(str).str.strip().str.replace(r"\.0$", "", regex=True),
                          "t": t,
                          "v": pd.to_numeric(df[VALUE], errors="coerce")})
+
+
+def split_side(s: pd.Series, side: str, issue, start) -> pd.Series:
+    """历史图取到起报时刻为止，预测图从第一个预测点开始。"""
+    return s[s.index <= issue] if side == "hist" else s[s.index >= start]
 
 
 def load_ghi_real(root, stations, t_start, t_end) -> dict:
@@ -82,4 +88,6 @@ def _load(root, stations, t_start, t_end) -> dict:
     lost = [s for s in plants if s not in out]
     if lost:
         print(f"  [warn] [ghi-real] 没有实测 GHI 的站：{_head(lost)}")
+    if not df.empty:
+        out.update({str(s): df.groupby("t")["v"].mean() for s in stations if is_area_station(s)})   # 全省 = 各站平均
     return out

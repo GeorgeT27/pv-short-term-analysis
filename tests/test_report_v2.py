@@ -111,6 +111,12 @@ def test_v2_realtime_page_has_no_backtest_lines(mock_root, backtest_page, browse
     page.click("#w0 .all:not(.core)")
     assert page.locator('#w0 [data-i][aria-pressed="true"]').count() == 8
     assert "实测" not in _names(page, "#w1 .key button[data-i]")
+    left = """() => [document.querySelector('#w0 .plot path[stroke="var(--truth)"]').getBBox().x,
+        document.querySelector('#w0 .plot path[stroke="var(--ink)"]').getBBox().x]"""
+    real, general = page.evaluate(left)                            # 加上历史：实测和综合都从最左边开始
+    assert real == pytest.approx(general, abs=2) and real < 60
+    page.select_option("#ss", next(v for v in page.eval_on_selector_all("#ss option", "o => o.map(x => x.value)") if "province" in v))
+    assert "各站实测 GHI 的平均" in page.inner_text("#main")
     page.goto(build_page(mock_root).as_uri() + "#station/cf")       # 没有回测：反事实页说明原因
     assert "没有反事实结果" in page.inner_text("#cf")
 

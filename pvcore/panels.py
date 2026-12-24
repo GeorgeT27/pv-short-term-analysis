@@ -5,7 +5,7 @@
 Col.source：
   "input"          input 表的 list 列（hist 面板反向展开，future 面板正向展开；超短期 future 取各次起报 lead-1）
   "power_truth"    南网宽表功率真值（--hist-root）
-  "ghi_real"       场站实测 GHI（--ghi-real-root），只加在 GHI 图的右侧
+  "ghi_real"       实测 GHI（--ghi-real-root），加在 GHI 图的左右两侧
 Col.role："line" 历史线 / "pred" 预测线 / "truth" 真值线，只影响线型与颜色。
 Models() 展开成预测表里的全部模型线（--pred-models 可筛选），打分模型画红色。
 """
@@ -92,9 +92,9 @@ GHI_REAL = "ghi_real"                              # 实测 GHI 的线名；网�
 
 
 def with_ghi_real(panels: tuple[Panel, ...]) -> tuple[Panel, ...]:
-    """给 GHI 图（图名是 GHI，或画了名字带 GHI 的字段）的右侧加一条实测线。"""
+    """给 GHI 图（图名是 GHI，或画了名字带 GHI 的字段）的左右两侧各加一条实测线。"""
     def is_ghi(p):
-        return p.row != POWER and p.side == "future" and (
+        return p.row != POWER and (
             p.row.upper() == "GHI" or any("GHI" in c.name.upper() for c in p.lines if isinstance(c, Col)))
     return tuple(replace(p, lines=p.lines + (Col(GHI_REAL, source=GHI_REAL, role="truth"),)) if is_ghi(p) else p
                  for p in panels)

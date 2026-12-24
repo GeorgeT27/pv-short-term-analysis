@@ -11,8 +11,8 @@ export AREA='province_guangxi_solar'
 # 必填：南网宽表根目录，指到包含 YYYY-MM-DD 文件夹的那层。
 export HIST_ROOT='/实际路径/products/data/qy/63/1002'
 
-# 场站实测 GHI：<根目录>/YYYYMMDD/guangxi_YYYYMMDD_plants_ghi.parquet 的 final_ghi，画进 GHI 图的预测侧，只画不打分。
-# 预测跨几天就读几天的文件，缺文件只告警；设成 '' = 不画。
+# 场站实测 GHI：<根目录>/YYYYMMDD/guangxi_YYYYMMDD_plants_ghi.parquet 的 final_ghi，画进 GHI 图的历史 7 天和预测侧，只画不打分。
+# 从起报前 7 天读到预测结束，一天一份；省级用各站平均。缺文件只告警；设成 '' = 不画。
 export GHI_REAL_ROOT='/jtdata/products/govern_data/ghi'
 
 export OUT='/实际路径/日报输出'
