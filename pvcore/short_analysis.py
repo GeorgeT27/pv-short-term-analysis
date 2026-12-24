@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -36,6 +36,7 @@ class ShortContext:
     args: object
     panels: tuple = DEFAULT_PANELS
     backtest: object = None                    # pvcore.backtest.ShortBacktest；None = 不画回测线
+    ghi_real: dict = field(default_factory=dict)   # {站: 实测 GHI}
 
 
 def compute_windows(D, wanted) -> list[tuple[str, pd.Timestamp, pd.Timestamp]]:
@@ -67,6 +68,8 @@ def _station(ctx, st, win, pfx):
     def fetch(col, side):
         if col.source == "power_truth":
             return truth
+        if col.source == "ghi_real":
+            return ctx.ghi_real.get(st, EMPTY)
         return col_series(rows, col.name, side)
 
     bt = None

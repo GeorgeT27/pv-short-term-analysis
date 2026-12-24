@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from .backtest_rules import BASELINE
-from .panels import POWER, Col, Models, Panel
+from .panels import GHI_REAL, POWER, Col, Models, Panel
 from . import weather_aggregation
 
 ONLINE, BACKTEST = "online", "backtest"
@@ -156,6 +156,8 @@ def build_panels(panels, fetch, models: dict, metric: str | None, backtest: Back
                     lines += _bt_models(backtest, metric)
             elif isinstance(item, Col):
                 s = fetch(item, p.side)
+                if item.source == GHI_REAL and not _nonempty(s):       # 省级、缺文件的站：不留一条空线
+                    continue
                 online = item.source == "input"
                 lines.append(Line(item.label or item.name, s if s is not None else EMPTY, item.role, item.color, item.ls,
                                   variant if online else None))
@@ -189,8 +191,9 @@ def _nonempty(s: pd.Series) -> bool:
 
 
 def has_data(panels) -> bool:
-    """有线上数据才算有数据：只有回测线的站照样按“无数据”跳过。"""
-    return any(_nonempty(line.series) for panel in panels for line in online_lines(panel.lines))
+    """有线上数据才算有数据：只有回测线或只有实测 GHI 的站照样按“无数据”跳过。"""
+    return any(_nonempty(line.series) for panel in panels for line in online_lines(panel.lines)
+               if line.label != GHI_REAL)
 
 
 def find(panel_data, row: str, side: str) -> PanelData | None:

@@ -23,7 +23,7 @@ from pvcore import weather_aggregation  # noqa: E402
 from pvcore.backtest_rules import BASELINE_GROUP, build_group_rules, parse_sources, target_rules  # noqa: E402
 from pvcore.html_report import build_report  # noqa: E402
 from pvcore.panel_data import ENSEMBLE_COL, Backtest, build_panels  # noqa: E402
-from pvcore.panels import Col, make_panels  # noqa: E402
+from pvcore.panels import Col, make_panels, with_ghi_real  # noqa: E402
 from pvcore.report_data import issue_coverage, station_record, write_snapshot  # noqa: E402
 
 OUT = Path(__file__).resolve().parent
@@ -44,7 +44,7 @@ def field(src, var):
 GHI_F = [field(s, "GHI") for s in SRC]
 TEMP_F = [field(s, "TEMP") for s, v in SRC.items() if v[2] is not None]
 FIELD_SRC = {field(s, var): s for s in SRC for var in ("GHI", "TEMP")}
-PANELS = make_panels(f"GHI = general_GHI, {', '.join(GHI_F)}\nTEMP = general_TEMP, {', '.join(TEMP_F)}")
+PANELS = with_ghi_real(make_panels(f"GHI = general_GHI, {', '.join(GHI_F)}\nTEMP = general_TEMP, {', '.join(TEMP_F)}"))
 
 
 def _rule(out, fields):
@@ -60,7 +60,7 @@ RULES = {g.id: target_rules(build_group_rules(TEMPLATE, g).rules) for g in GROUP
 EMPTY = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
 
 
-def make_fetch(hist, future, n, cap, truth):
+def make_fetch(hist, future, n, cap, truth, ghi_real=None):
     def aggregate(name, side):
         rule = next(r for r in TEMPLATE if r["agg_output_col"] == name)
         return weather_aggregation.combine({f: fetch(Col(f), side) for f in weather_aggregation.rule_fields(rule)}, rule)
@@ -70,6 +70,8 @@ def make_fetch(hist, future, n, cap, truth):
         base = name.removesuffix("_predict")
         if col.source == "power_truth":
             return truth
+        if col.source == "ghi_real":
+            return EMPTY if ghi_real is None else ghi_real
         if name.startswith("general_"):                            # online 的综合 = 线上规则聚合
             return aggregate(name, side)
         if name in ("observe_power_repaired", "observe_power", "final_power"):
@@ -104,7 +106,8 @@ def generate(root, history_days=12):
                 wobble = 1 + .06 * np.sin(np.arange(len(future)) * .3 + n)
                 truth = (ghi_all / 960 * cap * (1 + .02 * n) * wobble).reindex(future)
                 truth.loc[truth.index >= T - pd.Timedelta(days=1)] = np.nan
-                online = make_fetch(hist, future, n, cap, truth)        # 回测读的是同一份输入
+                real = (ghi_all * wobble).where(truth.notna()) if n < 4 else EMPTY    # 省级没有实测 GHI
+                online = make_fetch(hist, future, n, cap, truth, real)        # 回测读的是同一份输入
 
                 def power(ghi, m):
                     return (ghi.reindex(future).fillna(0) / 960 * cap * (1 + BIAS[m] + .02 * n)).clip(lower=0)

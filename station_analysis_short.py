@@ -5,6 +5,7 @@
   --input           线上 ds_trajectory_input（原始气象格点字段，读入后按 pvcore/weather_aggregation_rules_v2_1 聚合出 general_*）
   --predict         ds 预测，场站一份、省级一份（目录或文件），模型列可以不同
   --hist-root       南网宽表根目录，功率真值读最新日期文件夹（--truth-date 可覆盖）
+  --ghi-real-root   可选：场站实测 GHI（final_ghi，一天一个文件），画进 GHI 图的预测侧，只画不打分
   --backtest-root   可选：backtest_infer.py 的输出目录。有就在每张图上加回测线（原线标 online，回测线同色虚线），只画不打分
 每站一张图，画哪些字段由 --plot-fields 决定（缺省 GHI / TEMP / Power × 历史 / 未来）。
 数据缺失只降级（断线 / no data / 跳过该站）；只有 --input 整份读不到才退出码 1。
@@ -18,11 +19,12 @@ import sys
 import pandas as pd
 
 from pvcore.backtest import load_short_backtest
+from pvcore.ghi_real import load_ghi_real
 from pvcore.history_raw import load_power_truth
 from pvcore.input_table import load_input
-from pvcore.panels import DEFAULT_PANELS, panels_arg, warn_missing
+from pvcore.panels import DEFAULT_PANELS, panels_arg, warn_missing, with_ghi_real
 from pvcore.predict_ds import load_short_predictions
-from pvcore.short_analysis import WINDOW_OFFSETS, ShortContext, compute_windows, run_window, stations_of
+from pvcore.short_analysis import ISSUE_OFFSET, WINDOW_OFFSETS, ShortContext, compute_windows, run_window, stations_of
 from pvcore.weather_aggregation import configure, output_fields
 
 
@@ -45,6 +47,7 @@ def main():
                     help="每张图画哪些 input 字段，如 'GHI = general_GHI, EC_JTKRD7RO_GHI; TEMP = general_TEMP'"
                          "（预测列自动加 _predict）")
     ap.add_argument("--hist-root", default=None, help="南网宽表根目录（含 YYYY-MM-DD 文件夹那层）")
+    ap.add_argument("--ghi-real-root", default=None, help="实测 GHI 根目录（含 YYYYMMDD 文件夹那层）；缺省不画")
     ap.add_argument("--truth-date", default=None, help="真值读哪个日期文件夹；缺省最新")
     ap.add_argument("--hist-area-id", default=None, help="区域宽表取哪个 AREAID（文件里只有一个时自动选）")
     ap.add_argument("--hist-tjlx", type=int, default=1, help="宽表统计类型：0 调度端 / 1 场站端 / 2 限电标志")
@@ -83,9 +86,14 @@ def main():
             print(f"  [warn] [backtest] 读回测产物失败 ({type(e).__name__}: {e}) -> 不画回测线")
     ctx.truth = load_power_truth(args.hist_root, stations_of(ctx), D, D + pd.Timedelta(days=5) - pd.Timedelta(minutes=15),
                                  args.hist_tjlx, area_id=args.hist_area_id, truth_date=args.truth_date)
+    windows = compute_windows(D, args.windows)
+    if args.ghi_real_root:                                   # 从首个预测点 10:15 到最后一个窗口结束
+        ctx.panels = with_ghi_real(ctx.panels)
+        ctx.ghi_real = load_ghi_real(args.ghi_real_root, stations_of(ctx), D + ISSUE_OFFSET,
+                                     max(end for _, _, end in windows) - pd.Timedelta(minutes=15))
     root = os.path.join(args.out_dir, f"{D:%Y%m%d}")
     all_failed = False
-    for label, start, end in compute_windows(D, args.windows):
+    for label, start, end in windows:
         res = run_window(ctx, label, (start, end), os.path.join(root, label))
         if res["stations"] and res["errors"] == res["stations"]:
             print(f"[short] [{label}] every station failed ({res['errors']}) -> exit 1")

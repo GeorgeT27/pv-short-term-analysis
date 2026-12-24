@@ -104,12 +104,13 @@ def test_v2_realtime_page_has_no_backtest_lines(mock_root, backtest_page, browse
     page.click('#rg [data-k="all"]')
     power, ghi = _names(page, "#s0 .key button[data-i]"), _names(page, "#w0 .key button[data-i]")
     assert "M1_B（打分）" in power and "Baseline" in power
-    assert ghi[0] == "综合" and len(ghi) == len(set(ghi)) == 7
+    assert ghi[:2] == ["实测", "综合"] and len(ghi) == len(set(ghi)) == 8
     assert not any(w in k for k in power + ghi for w in ("backtest", "online"))
-    page.click("#w0 .core")                                        # 只看综合 -> 全部显示
-    assert page.locator('#w0 [data-i][aria-pressed="true"]').count() == 1
+    page.click("#w0 .core")                                        # 只看综合和实测 -> 全部显示
+    assert page.locator('#w0 [data-i][aria-pressed="true"]').count() == 2
     page.click("#w0 .all:not(.core)")
-    assert page.locator('#w0 [data-i][aria-pressed="true"]').count() == 7
+    assert page.locator('#w0 [data-i][aria-pressed="true"]').count() == 8
+    assert "实测" not in _names(page, "#w1 .key button[data-i]")
     page.goto(build_page(mock_root).as_uri() + "#station/cf")       # 没有回测：反事实页说明原因
     assert "没有反事实结果" in page.inner_text("#cf")
 
@@ -124,7 +125,7 @@ def test_v2_counterfactual_page_dedupes_weather_and_toggles(backtest_page, brows
                     "solar_southern+solar_southern_v2@both"]          # baseline 与线上一致，不列
     assert _names(page, "#k0 span") == ["实际", "线上原预测", "SolarGIS（只换预测）", "SolarGIS（历史和预测）",
                                         "EC + GDFS（只换预测）", "AI 气象 + AI 气象 v2（历史和预测）"]
-    weather = ["线上", "SolarGIS2 个方案共用", "EC + GDFS", "AI 气象 + AI 气象 v2"]
+    weather = ["实测", "线上", "SolarGIS2 个方案共用", "EC + GDFS", "AI 气象 + AI 气象 v2"]
     assert _names(page, "#kw0 span") == weather                       # 四个方案，三种不同的气象
     page.click('[data-p="solargis_nuoya@future"]')
     assert "SolarGIS2 个方案共用" in _names(page, "#kw0 span")        # 还有一个方案在用，线保留

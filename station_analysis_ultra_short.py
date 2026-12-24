@@ -9,6 +9,7 @@
                     画图时目标 t 在范围外（夜间）整行置 0；打分仅置零原始有效预测、排除构造零及缺失；
                     曲线 = 16 个 lead 等权平均（南网超短期公式各 lead 等权）
   --hist-root       南网宽表根目录，功率真值读最新日期文件夹
+  --ghi-real-root   可选：场站实测 GHI（final_ghi，读当天那份），画进 GHI 图的右侧，只画不打分
   --backtest-root   可选：backtest_infer.py 的输出目录。有就加回测线（历史 = 当天最早一份回测 input，未来 = 各次起报 lead-1，
                     预测 = 各组 16 lead 等权平均），只画不打分
 指标：power_rmse / power_nrmse 用平均曲线对真值（--drop-night 生效）；nanwang_ultrashort 按公式逐 lead 算，
@@ -24,11 +25,12 @@ import numpy as np
 import pandas as pd
 
 from pvcore.backtest import load_ultra_backtest
+from pvcore.ghi_real import load_ghi_real
 from pvcore.history_raw import is_area_station, load_power_truth
 from pvcore.input_table import CAP_COL, capacity, col_series, station_rows
 from pvcore.metrics import nanwang_ultrashort, rmse
 from pvcore.panel_data import build_panels_or_skip_backtest, find, has_data
-from pvcore.panels import DEFAULT_PANELS, input_fields, panels_arg, warn_missing
+from pvcore.panels import DEFAULT_PANELS, input_fields, panels_arg, warn_missing, with_ghi_real
 from pvcore.plots_station import plot_station
 from pvcore.predict_ds import metric_model_for
 from pvcore.report_data import issue_coverage, station_record, write_snapshot
@@ -50,7 +52,7 @@ def _input_columns(panels, side: str | None = None) -> list[str]:
     return sorted({"station", "timestamp_win", CAP_COL} | rule_fields | panel_cols)
 
 
-def _station(st, a, D, hist_df, inputs, mats, truth, grid, win, backtest=None):
+def _station(st, a, D, hist_df, inputs, mats, truth, grid, win, backtest=None, ghi_real=None):
     rows = station_rows(hist_df, st)
     cap = capacity(rows)
     metric = metric_model_for(st, a.metric_model_station, a.metric_model_prov)
@@ -62,6 +64,8 @@ def _station(st, a, D, hist_df, inputs, mats, truth, grid, win, backtest=None):
     def fetch(col, side):
         if col.source == "power_truth":
             return tr
+        if col.source == "ghi_real":
+            return (ghi_real or {}).get(st, EMPTY)
         return col_series(rows, col.name, "hist") if side == "hist" else lead1_series(inputs, st, col.name)
 
     bt = None
@@ -109,6 +113,7 @@ def main():
                     help="每张图画哪些 input 字段，如 'GHI = general_GHI, EC_JTKRD7RO_GHI; TEMP = general_TEMP'"
                          "（预测列自动加 _predict）")
     ap.add_argument("--hist-root", default=None)
+    ap.add_argument("--ghi-real-root", default=None, help="实测 GHI 根目录（含 YYYYMMDD 文件夹那层）；缺省不画")
     ap.add_argument("--truth-date", default=None)
     ap.add_argument("--hist-area-id", default=None)
     ap.add_argument("--hist-tjlx", type=int, default=1)
@@ -153,6 +158,10 @@ def main():
             print(f"  [warn] [backtest] 读回测产物失败 ({type(e).__name__}: {e}) -> 不画回测线")
     truth = load_power_truth(a.hist_root, stations, win[0], win[1] - pd.Timedelta(minutes=15), a.hist_tjlx,
                              area_id=a.hist_area_id, truth_date=a.truth_date)
+    ghi_real = {}
+    if a.ghi_real_root:
+        a.plot_fields = with_ghi_real(a.plot_fields)
+        ghi_real = load_ghi_real(a.ghi_real_root, stations, win[0], win[1] - pd.Timedelta(minutes=15))
 
     out = os.path.join(a.out_dir, f"{D:%Y%m%d}")
     os.makedirs(out, exist_ok=True)
@@ -160,7 +169,7 @@ def main():
     html_rows, html_series, html_errors = [], {}, []
     for st in stations:
         try:
-            pdat, prow, nt = _station(st, a, D, hist_df, inputs, mats, truth, grid, win, backtest)
+            pdat, prow, nt = _station(st, a, D, hist_df, inputs, mats, truth, grid, win, backtest, ghi_real)
             if not has_data(pdat):
                 print(f"  [warn] station {st}: no data -> skipped")
                 continue

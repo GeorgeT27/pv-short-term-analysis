@@ -512,6 +512,7 @@ summary { cursor:pointer; font-weight:700; font-size:17px; }
   const btKeep = (l, metric) => l.variant !== "backtest" || (l.group ? !S.bt.groupsOff.has(l.group) && btModelOn(l.name, metric) : S.bt.input);
   // 气象图：同一字段左右同色，同一张图里每条线颜色不同。
   function fieldStyle(l, ss, row) {
+    if (l.name === "ghi_real") return { color: tok("--truth"), width: 1.8, z: 3, name: "实测" };
     const fields = [...new Set([...(ss.hist[row] || []), ...(ss.future[row] || [])].map(x => baseName(x.name)))];
     const i = fields.indexOf(baseName(l.name));
     const style = i === 0 ? { color: tok("--metric"), width: 2, z: 3 } : paletteStyle(i - 1);

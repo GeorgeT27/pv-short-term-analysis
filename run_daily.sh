@@ -14,6 +14,7 @@ cd "$(dirname "$0")"
 TRAIN_ROOT=${TRAIN_ROOT:-/home/nfdw/nuoya/data/train}
 AREA=${AREA:-province_guangxi_solar}
 HIST_ROOT=${HIST_ROOT:-}                       # 南网宽表根目录（含 YYYY-MM-DD 文件夹那层）【必填】
+GHI_REAL_ROOT=${GHI_REAL_ROOT-/jtdata/products/govern_data/ghi}   # 实测 GHI（含 YYYYMMDD 文件夹那层）；设成空 = 不画
 OUT=${OUT:-daily_out}
 METRIC_MODEL_STATION_SHORT=${METRIC_MODEL_STATION_SHORT:-TransformersAdaptedM1Model_B}
 METRIC_MODEL_PROV_SHORT=${METRIC_MODEL_PROV_SHORT:-TransformersAdaptedM1Model_B}
@@ -95,7 +96,7 @@ short_task() {   # short_task <任务名> <起报日> <窗口列表>
         --input "$(dir_of ds_trajectory_input short "$D")" \
         --predict "$(dir_of ds_trajectory_pred_short_station short "$D")" "$(dir_of ds_trajectory_pred_short_prov short "$D")" \
         --metric-model-station "$METRIC_MODEL_STATION_SHORT" --metric-model-prov "$METRIC_MODEL_PROV_SHORT" \
-        ${HIST_ROOT:+--hist-root "$HIST_ROOT"} ${PLOT_FIELDS:+--plot-fields "$PLOT_FIELDS"} \
+        ${HIST_ROOT:+--hist-root "$HIST_ROOT"} ${GHI_REAL_ROOT:+--ghi-real-root "$GHI_REAL_ROOT"} ${PLOT_FIELDS:+--plot-fields "$PLOT_FIELDS"} \
         ${WEATHER_RULES_SHORT:+--weather-rules "$WEATHER_RULES_SHORT"} ${WEATHER_ENGINE:+--weather-engine "$WEATHER_ENGINE"} \
         "${BT_ROOT_ARG[@]}" --date "$D" --out-dir "$OUT/short" $SHORT_EXTRA_ARGS --windows "$windows"
     record "$name" "$D" $? "$OUT/short/$(ymd "$D")"
@@ -119,7 +120,7 @@ echo; echo "==> [ultra] 分析日 $ULTRA"
     --predict-dir "$(dir_of ds_trajectory_pred_ultra_short_station ultra_short "$ULTRA")" \
                   "$(dir_of ds_trajectory_pred_ultra_short_prov ultra_short "$ULTRA")" \
     --date "$ULTRA" --metric-model-station "$METRIC_MODEL_STATION_ULTRA" --metric-model-prov "$METRIC_MODEL_PROV_ULTRA" \
-    ${HIST_ROOT:+--hist-root "$HIST_ROOT"} ${PLOT_FIELDS:+--plot-fields "$PLOT_FIELDS"} \
+    ${HIST_ROOT:+--hist-root "$HIST_ROOT"} ${GHI_REAL_ROOT:+--ghi-real-root "$GHI_REAL_ROOT"} ${PLOT_FIELDS:+--plot-fields "$PLOT_FIELDS"} \
     ${WEATHER_RULES_ULTRA:+--weather-rules "$WEATHER_RULES_ULTRA"} ${WEATHER_ENGINE:+--weather-engine "$WEATHER_ENGINE"} \
     "${ULTRA_BT_ROOT_ARG[@]}" --out-dir "$OUT/ultra" $ULTRA_EXTRA_ARGS
 record "ultra" "$ULTRA" $? "$OUT/ultra/$(ymd "$ULTRA")"

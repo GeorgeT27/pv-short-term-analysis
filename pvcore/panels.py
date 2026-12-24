@@ -5,6 +5,7 @@
 Col.source：
   "input"          input 表的 list 列（hist 面板反向展开，future 面板正向展开；超短期 future 取各次起报 lead-1）
   "power_truth"    南网宽表功率真值（--hist-root）
+  "ghi_real"       场站实测 GHI（--ghi-real-root），只加在 GHI 图的右侧
 Col.role："line" 历史线 / "pred" 预测线 / "truth" 真值线，只影响线型与颜色。
 Models() 展开成预测表里的全部模型线（--pred-models 可筛选），打分模型画红色。
 """
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 import argparse
 import colorsys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 MAIN_COLOR = "#d62728"                             # 每行第一个字段、打分模型
 CYCLE = ("#ff7f0e", "#2ca02c", "#9467bd", "#8c564b", "#e377c2", "#17becf", "#bcbd22", "#7f7f7f")
@@ -85,6 +86,18 @@ def make_panels(spec: str | None = None) -> tuple[Panel, ...]:
         out += [Panel(row, "hist", tuple(Col(n, color=c) for n, c in zip(names, colors))),
                 Panel(row, "future", tuple(Col(f"{n}_predict", role="pred", color=c) for n, c in zip(names, colors)))]
     return tuple(out)
+
+
+GHI_REAL = "ghi_real"                              # 实测 GHI 的线名；网页显示成“实测”
+
+
+def with_ghi_real(panels: tuple[Panel, ...]) -> tuple[Panel, ...]:
+    """给 GHI 图（图名是 GHI，或画了名字带 GHI 的字段）的右侧加一条实测线。"""
+    def is_ghi(p):
+        return p.row != POWER and p.side == "future" and (
+            p.row.upper() == "GHI" or any("GHI" in c.name.upper() for c in p.lines if isinstance(c, Col)))
+    return tuple(replace(p, lines=p.lines + (Col(GHI_REAL, source=GHI_REAL, role="truth"),)) if is_ghi(p) else p
+                 for p in panels)
 
 
 def panels_arg(spec: str) -> tuple[Panel, ...]:
