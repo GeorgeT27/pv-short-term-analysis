@@ -22,7 +22,7 @@ from . import weather_aggregation
 ONLINE, BACKTEST = "online", "backtest"
 BT_POWER_COL = "observe_power_repaired"           # 回测的历史功率（模型实际吃进去的那一列）
 ENSEMBLE_COL = "observe_power_predict_update"     # 编排的集成列
-# 回测组颜色，与 report_v2.html 的 BTC 一致
+# PNG 的回测组颜色；网页按气象源配色，见 report_v2.html 的 cfCol
 BT_COLORS = ("#000000", "#0b7285", "#e8590c", "#c2255c", "#5c940d", "#5f3dc4", "#868e96", "#a61e4d")
 EMPTY = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
 

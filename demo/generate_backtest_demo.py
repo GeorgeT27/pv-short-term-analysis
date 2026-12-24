@@ -5,8 +5,8 @@
 走的是真实链路：面板由 pvcore.panel_data.build_panels 生成，各组的 general_GHI / general_TEMP 由
 pvcore.backtest_rules.build_group_rules 改写的规则、经 pvcore.weather_aggregation 的引擎重新聚合；只有源数据是编的。
   - 气象：6 个气象源（v5_1g 字段名）各一条线 + 综合；
-    综合有 online / backtest baseline / backtest <组> 三类；单个来源的 backtest 线缺省关掉。
-  - 功率：online 各模型 + 每组每个模型的回测线（缺省只开打分模型与集成列）；回测功率随该组的 GHI 变化。
+    综合有 online / backtest baseline / backtest <组> 三类；solargis@future 与 @both 的预测气象相同，网页只画一条。
+  - 功率：online 各模型 + 每组每个模型的回测线（网页一次看一个模型）；回测功率随该组的 GHI 变化。
   - 回测用的是线上当时的输入，所以 baseline 与 online 重合，其余组的差别只来自换气象源。
 """
 from pathlib import Path
@@ -31,7 +31,7 @@ ISSUE = "2026-11-07"
 MODELS = ["TransformersAdaptedM1Model_B", "TransformersAdaptedTimesFM3Model", "BaselineModel", ENSEMBLE_COL]
 METRIC = MODELS[0]
 BIAS = {METRIC: 0.05, MODELS[1]: -0.08, MODELS[2]: 0.15, ENSEMBLE_COL: 0.02}
-SOURCES = "solargis_nuoya@future ; ec_nuoya,gdfs_nuoya@future ; solar_southern,solar_southern_v2@both"
+SOURCES = "solargis_nuoya@future ; solargis_nuoya@both ; ec_nuoya,gdfs_nuoya@future ; solar_southern,solar_southern_v2@both"
 # 源 -> (GHI 倍数, 云相位, TEMP 偏差；None = 没有 TEMP)。ec / gdfs 偏低，solargis 偏高。
 SRC = {"solar_southern": (1.00, 0.0, 0.0), "solar_southern_v1_2": (0.97, 0.6, None), "solar_southern_v2": (1.03, 1.1, 0.3),
        "solargis_nuoya": (1.10, 1.9, -0.4), "ec_nuoya": (0.93, 0.4, 0.8), "gdfs_nuoya": (0.90, 0.8, 1.2)}
@@ -141,7 +141,7 @@ def generate(root, history_days=12):
     return build_report(root, ISSUE, today="2026-11-13", area="模拟数据 · 回测重推演示，非真实业务结果", notes=[
         "演示网页：全部曲线均为模拟数据，仅用于查看回测重推（backtest）的展示与开关效果。",
         f"回测气象源组：{SOURCES}（另自动带 baseline：规则不变，与 online 重合）。",
-        "单站页：实线 = online；虚线 = backtest。“回测对比”一栏按组、按模型开关；每张图的名称也能单独点掉某条线。",
+        "单站页分“实时”和“反事实”：实时只有线上内容；反事实里点方案名称，三张图一起开关，相同的气象只画一条。",
         "回测线只画不打分：准确率、排名与未开回测时一致。"])
 
 

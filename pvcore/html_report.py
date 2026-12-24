@@ -115,6 +115,15 @@ def _station_series(value):
     return result
 
 
+def _drop_input_backtest(report):
+    """单个气象源的回测线和线上那条是同一份气象，新版网页不画，也就不打包（功率历史面板的保留）。旧版网页有开关，不删。"""
+    for series in report["series"].values():
+        for side in ("hist", "future"):
+            for name, lines in series[side].items():
+                if name != "Power":
+                    series[side][name] = [x for x in lines if x.get("variant") != "backtest" or x.get("group")]
+
+
 def _ms(day):
     return int(datetime.combine(day, datetime.min.time(), timezone.utc).timestamp() * 1000)
 
@@ -227,6 +236,9 @@ def build_report(out_dir, issue_date, area="province_guangxi_solar", today=None,
             score.pop("leadLoss", None)
     history = [_history(r) for n in sorted(nearby) if n <= 0 for r in nearby[n]]
     classic = template == "classic"
+    if not classic:
+        for r in reports:
+            _drop_input_backtest(r)
     js = model = ""
     if classic:
         raw = (ASSETS / "echarts-5.5.0.min.js").read_bytes()

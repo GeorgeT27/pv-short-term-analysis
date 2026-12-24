@@ -150,19 +150,25 @@ python3 station_analysis_ultra_short.py --input-dir <ultra input 目录> --predi
 
 输入是**线上当时存下的轨迹**：`TRAIN_ROOT/ds_trajectory_input/…/date=D/<起报>_<写入时刻>.parquet`。轨迹可能被刷新，同一次起报有多份时
 取第一份（最早写入）。不重新取数，`handle()` 里的 `get_feature_store()` 会被跳过。每组只改 `general_GHI` / `general_TEMP`（及 `_predict`）
-规则的字段，再调用线上 `multi_infer.py` 的 `handle()` 推理（`backtest`），所以差别只来自换气象。结果画进同一张图：
+规则的字段，再调用线上 `multi_infer.py` 的 `handle()` 推理（`backtest`），所以差别只来自换气象。结果画进 PNG 和网页单站页的「反事实」：
 
 三类线：**online**（线上当时的输入与预测，实线）、**backtest baseline**（规则不变，应与 online 基本重合；
 不重合说明调用链有问题，或线上当天重跑过）、
-**backtest <组>**（换了气象源组；它与 baseline 之差 = 换气象源的影响）。回测线都是虚线，每组一种颜色，各图同组同色。
+**backtest <组>**（换了气象源组；它与 baseline 之差 = 换气象源的影响）。PNG 里回测线都是虚线，每组一种颜色，各图同组同色；网页的画法见下。
 
 - GHI / TEMP 的综合线（`general_*`）：online 一条，**每组一条**。每组的综合线按该组实际用的规则（runner 写进 meta.json）
   对回测 input 的源字段重新聚合，与模型吃进去的一致——前提是分析侧规则能生成这些源字段，开回测时请把
   `WEATHER_RULES_SHORT` / `WEATHER_RULES_ULTRA` 指向线上 v5_1g（否则只用能找到的字段聚合，日志有 [warn]）。
-- 单个气象源（协变量，`PLOT_FIELDS` 里选，见 `start_daily.sh` 里 v5_1g 字段的示例）：online 一条，回测一条同色虚线（网页缺省关掉，PNG 不画）。
+- 单个气象源（协变量，`PLOT_FIELDS` 里选，见 `start_daily.sh` 里 v5_1g 字段的示例）：online 一条，回测一条，只有旧版网页（`--template classic`）能打开；PNG 和新版网页不画。
 - 历史功率：`observe_power_repaired` 加一条回测线。
 - 预测：每组每个模型一条 `<模型> (backtest <组>)`。PNG 只画打分模型和集成列 `observe_power_predict_update`；
-  网页单站页顶上「回测对比」一栏按组、按模型开关（缺省只开打分模型和集成列，换站、换类型时保留），每张图的图例也能单独点掉某条线。
+  网页全部带上，见下。
+- 网页单站页分「实时」和「反事实」（地址 `#station` / `#station/cf`）：
+  - 实时只画线上轨迹和线上预测，没有回测线。
+  - 反事实只画实际、线上原预测和各组的重推结果，一次看一个模型（缺省打分模型，可切换）；方案表同时是三张图的开关。
+  - 气象按曲线数值去重：历史段、预测段分开比，数值相同的组只画一条，图例写几个方案共用。颜色 = 气象源；功率图的线型 = 换了哪一段。
+  - baseline 与 online 一致时只写一句说明，不一致时单独列出、提醒，并改成各组都跟 baseline 比。
+  - 表里的平均误差（MW）只算目标日有实际功率的点，和参照比时只用两条线都有的点；只用来比较方案，不是南网准确率。
 - **只画不打分**：CSV、准确率、排名都只看线上预测，与没开回测时完全一样。
 
 日常在 `start_daily.sh` 里设 `CF_ENABLE='1'` 和 `CF_SOURCES`。每天先重推再分析：短期新报告、短期历史更新各一次（10:00），
@@ -249,7 +255,7 @@ python3 generate_report.py --out-dir daily_out --date 2026-11-13
 得到 `daily_out/广西光伏预测_起报20261113.html`，单文件，离线可看。部署时请完整复制 `pvcore/assets/`。
 
 缺省用新版模板 `pvcore/assets/report_v2.html`（黄色日程条，自绘图，不需要 ECharts；GHI / TEMP 之外 `PLOT_FIELDS` 加的图也会画）。
-旧版仍可用：`--template classic`。演示页：`python demo/generate_backtest_demo.py` -> `demo/backtest_demo.html`（模拟数据，含回测对比）。
+旧版仍可用：`--template classic`。演示页：`python demo/generate_backtest_demo.py` -> `demo/backtest_demo.html`（模拟数据，含反事实）。
 
 - **只读各文件夹里的 `report.json`**（曲线与评分，分析时和 PNG 一起写出）：不重跑分析、不重新画图，也不用 PNG，加 `--no-plots` 生成的结果一样能看。
 - **一个网页只有一个起报日**：短期 D+1、中期 D+4、超短期，文件夹里没有的显示“缺失”，每份标出生成时间。三份都没有则报错退出，不写文件。
